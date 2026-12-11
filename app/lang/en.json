@@ -2,7 +2,9 @@
   "Meta": {
     "Code": "en",
     "Name": "English",
-    "MatchCultures": [ "en" ]
+    "MatchCultures": [
+      "en"
+    ]
   },
   "Strings": {
     "AlreadyRunningSortingTitle": "Process running",
@@ -12,7 +14,6 @@
     "IpcLoadNewPrompt": "The application is already open (idle).\r\nDo you want to load the new folder:\r\n{0}\r\n\r\n(Yes = load new | No = keep current window)",
     "IpcAlreadyOpenSame": "Photo Ratio Sorter is already open.",
     "IpcAlreadyOpenNoMulti": "Photo Ratio Sorter is already open (multiple windows are not allowed).",
-
     "Rule1x1Name": "1x1 Square",
     "RuleUpTo16x9Name": "Up to 16:9",
     "RulePanoramaName": "Panorama",
@@ -27,7 +28,6 @@
     "OpNoLimit": "no limit",
     "AutoNoLimit": "auto: no limit",
     "RatioLabel": "ratio",
-
     "CodecNoteHEIF": "Required for iPhone photos (.heic) and .avif",
     "CodecNoteHEVC": "Required together with HEIF for most .heic photos",
     "CodecNoteWEBP": "Required for .webp images",
@@ -41,14 +41,12 @@
     "BtnContinueAnyway": "Continue anyway",
     "BtnCancel": "Cancel",
     "BtnClose": "Close",
-
     "DriveRootTitle": "Drive Root Protection",
     "DriveRootPrompt": "Files cannot be saved directly to the drive root ({0}).\r\nEnter a name for the new subfolder to create inside it:",
     "DriveRootDefaultName": "Sorted_photos",
     "BtnCreateAndUse": "Create & use",
     "InvalidFolderTitle": "Invalid name",
     "InvalidFolderMsg": "Enter a valid folder name (max. 80 characters, without \\ / : * ? \" < > |).",
-
     "SettingsTitle": "Application Settings",
     "SettingsLangLabel": "Interface language:",
     "SettingsLangAuto": "Automatic (Windows)",
@@ -64,7 +62,6 @@
     "BtnSave": "Save",
     "InvalidValTitle": "Invalid value",
     "InvalidGapValMsg": "Enter a valid value > 1 and <= 100 (e.g. 3 or 4:1).",
-
     "AnomalyPromptTitle": "Gap or Overlap Warning",
     "AnomalyPromptIntro": "Saving this rule would cause the following anomalies in rule definitions:\r\n",
     "AnomalyOverlapLine": "  • OVERLAP: {0}",
@@ -81,7 +78,6 @@
     "BtnExtendLower": "Extend lower rule '{0}' to ({1})",
     "BtnExtendHigher": "Extend higher rule '{0}' to ({1})",
     "BtnDeleteNoExtend": "Delete without extending",
-
     "ErrExactVal": "Enter a valid value (1 to 100) for exact match (=).",
     "ErrCond1": "Invalid entry in Condition 1 (e.g. 16:9 or 1.78, range 1 to 100).",
     "ErrCond2": "Invalid entry in Condition 2 (e.g. 20:9 or 2.22, range 1 to 100).",
@@ -108,26 +104,22 @@
     "AllRatiosConflictMsg": "The 'both no limit' rule applies to ALL sizes and conflicts with other active filters.\r\nTo avoid loops, no other filter can be active at the same time.",
     "BtnActivateDisableOthers": "Activate & disable others",
     "BtnSaveDisabled": "Save as disabled",
-
     "RenameDlgTitle": "Rename folder",
     "RenameDlgPrompt": "New name (updates all assigned rules):",
     "BtnRename": "Rename",
-
     "DupDlgTitle": "Duplicate file names ({0} pcs)",
     "DupDlgPrompt": "The following files already exist in the target or have duplicate names in this batch. Choose an action:",
     "DupReasonDisk": "already exists in target",
     "DupReasonBatch": "duplicate name in batch",
     "BtnDupRename": "Rename (_1, _2...)",
     "BtnDupSkip": "Skip duplicates",
-    "BtnDupOverwrite": "Overwrite existing",
+    "BtnDupOverwrite": "Overwrite (keep backup)",
     "BtnCancelAction": "Cancel action",
-
     "ChangedPrefixTitle": "Aspect ratio changed vs. filename ({0} pcs)",
     "ChangedPrefixPrompt": "The following photos already have an aspect ratio prefix in their name, but their current ratio differs (e.g. after cropping). Review changes:",
     "ChangedPrefixLineNote": "old: {0} -> new: {1}",
     "BtnReplacePrefix": "Replace old ratio with new",
     "BtnKeepOriginalNames": "Keep original names",
-
     "SumTitleErrors": "Sorting result (with errors)",
     "SumTitleAnomalies": "Sorting result (uncategorized photos warning)",
     "SumTitleOk": "Sorting result",
@@ -136,7 +128,6 @@
     "BtnOpenErrorLog": "Open error log",
     "BtnOK": "OK",
     "HelpTitle": "Quick Guide - Photo Ratio Sorter",
-
     "AppTitle": "Photo Ratio Sorter",
     "Card1Title": "1. Working folder, target mode & file types",
     "LblSource": "Working folder:",
@@ -153,8 +144,8 @@
     "RdoCopy": "Copy (safe test)",
     "RdoMove": "Move originals",
     "RdoRenameOnly": "Rename only (no sorting)",
-    "ChkPrefixRatio": "Prefix ratio to filename (1.60_)",
-    "ChkPrefixTooltip": "Prepends calculated aspect ratio (e.g. 1.60_) to filename for grouping in Photoshop",
+    "ChkPrefixRatio": "Prefix ratio to filename ({0})",
+    "ChkPrefixTooltip": "Prepends calculated aspect ratio (e.g. {0}) to filename for grouping in Photoshop",
     "LblTypes": "File types found:",
     "Card2Title": "2. Aspect ratio rules & target folders",
     "ColActive": "Act.",
@@ -176,7 +167,6 @@
     "BtnStop": "STOP",
     "TipHelp": "Open quick guide",
     "StatusReady": "Ready. Select a working folder and configure rules.",
-
     "TargetRenameOnlyDisplay": "(Directly in original folder)",
     "TargetRenameOnlyTip": "Files will only be renamed in their original folder",
     "TargetEachSubDisplay": "(Each subfolder separately)",
@@ -213,7 +203,6 @@
     "TipDeleteRule": "Delete rule",
     "ConfirmEnableAllTitle": "All ratios",
     "ConfirmEnableAllMsg": "Enabling the 'All ratios' rule disables and locks all other filters (to avoid conflicts or loops). Continue?",
-
     "BrowseSourceDesc": "Select working folder",
     "BrowseTargetDesc": "Select target folder",
     "InfoTitle": "Info",
@@ -230,8 +219,7 @@
     "ContextErrorMsg": "Context menu update error:\r\n{0}",
     "ResetConfirmTitle": "Restore",
     "ResetConfirmMsg": "Restore default rules (1x1, Up to 16:9, Panorama, All ratios), gap limit 3 and tolerance 0.005?",
-
-    "UndoCorruptMsg": "History file last_action.json is corrupted (details in sorting_errors.log).",
+    "UndoCorruptMsg": "History file app\\data\\last_action.json is corrupted (details in app\\data\\sorting_errors.log).",
     "UndoDlgTitle": "Undo last action",
     "UndoConfirmHdr": "CONFIRM UNDOING LAST ACTION\r\n",
     "UndoTimestamp": "Original action date & time: {0}",
@@ -244,10 +232,10 @@
     "UndoActRename": "Action: {0} files will be renamed back to their original names:",
     "UndoActMove": "Action: {0} files will be moved back to their original locations:",
     "UndoActCopy": "Action: {0} newly created copies will be deleted (originals remain untouched):",
-    "UndoSkippedOverwritten": "  [SKIPPED - originally overwritten]: {0}",
+    "UndoSkippedOverwritten": "  [SKIPPED - overwritten by an older version, no backup]: {0}",
     "UndoDeleteCopyLine": "  • DELETE copy: {0}",
     "UndoDirsHeader": "\r\nNewly created empty folders to be removed:",
-    "UndoOverwrittenWarn": "\r\nWARNING: {0} file(s) were overwritten during the action – they cannot be safely restored and will be skipped.",
+    "UndoOverwrittenWarn": "\r\nWARNING: {0} file(s) were overwritten by an older version of the app without a backup – they cannot be restored and will be skipped.",
     "UndoFinalQuestion": "\r\nDo you really want to undo this action?",
     "BtnUndoExecute": "Execute Undo",
     "UndoDoneHeader": "Undo completed.\r\n\r\n",
@@ -256,9 +244,8 @@
     "UndoDoneCopied": "Copied files deleted: {0} pcs\r\n",
     "UndoDoneDirs": "New empty folders removed: {0} pcs",
     "UndoDoneSkippedMod": "\r\nSkipped (modified externally since sorting): {0} pcs",
-    "UndoDoneErrs": "\r\nErrors/warnings: {0} (see sorting_errors.log)",
+    "UndoDoneErrs": "\r\nErrors/warnings: {0} (see the error log)",
     "UndoDoneStatus": "Undo finished: files {0} pcs, folders {1} pcs, errors {2}.",
-
     "ClosingRunningTitle": "Operation in progress",
     "ClosingRunningMsg": "Photo processing is currently running!\r\nDo you want to stop safely after the current file finishes?",
     "StatusStopping": "Stopping after current file...",
@@ -304,7 +291,7 @@
     "ConfirmTargetRename": "Target:         Directly in original folder (no subfolders)",
     "ConfirmTargetEachSub": "Target:         Inside each subfolder separately (subfolders created next to photos)",
     "ConfirmTargetLine": "Target folder:  {0}",
-    "ConfirmPrefixLine": "Prefix ratio to filename: YES (e.g. 1.60_...)",
+    "ConfirmPrefixLine": "Prefix ratio to filename: YES (e.g. {0}...)",
     "ConfirmCountLine": "Files to process: {0} pcs\r\n",
     "ConfirmBreakdown": "Breakdown:",
     "ConfirmAlreadyOk": "\r\nAlready named correctly (skipped): {0} pcs",
@@ -334,8 +321,14 @@
     "SumOverlapsHdr": "\r\n--- PHOTOS IN OVERLAPS ({0} pcs) ---",
     "SumOverlapsItem": "  • {0}  [{1}, ratio {2}]  | Rules: {3} -> saved to: {4}",
     "SumUndoSaved": "\r\nHistory for 'Undo' button was saved.",
-    "SumErrorsLogged": "\r\nWARNING: Errors occurred ({0} pcs) and were written to sorting_errors.log.",
-    "StatusFinal": "Done. Processed: {0} pcs | Outside rules: {1} | In overlaps: {2} | Errors: {3}"
+    "SumErrorsLogged": "\r\nWARNING: Errors occurred ({0} pcs) and were written to app\\data\\sorting_errors.log.",
+    "StatusFinal": "Done. Processed: {0} pcs | Outside rules: {1} | In overlaps: {2} | Errors: {3}",
+    "BtnYes": "Yes",
+    "BtnNo": "No",
+    "SettingsPrefixComma": "Decimal comma in the file name prefix (1,40_ instead of 1.40_)",
+    "UndoRestoreBackupLine": "      + the original file that was overwritten will be put back: {0}",
+    "UndoDoneBackups": "\r\nOverwritten originals put back: {0} pcs",
+    "SumOverwrittenBackup": "Overwritten files: {0} pcs (originals kept in a hidden backup folder – 'Undo' puts them back, the next action sends them to the Recycle Bin)"
   },
   "HelpSections": [
     {
@@ -366,11 +359,12 @@
       ]
     },
     {
-      "Title": "4. Ratio prefix (1.60_) & 'Rename only' mode",
+      "Title": "4. Ratio prefix (1,60_) & 'Rename only' mode",
       "Bullets": [
-        "'Prefix ratio to filename (1.60_)' is enabled by default when sorting. It prepends the 2-decimal aspect ratio so tools like Photoshop Contact Sheet II group equal ratios together.",
-        "Re-running: if a file already starts with the same ratio (e.g. 1.60_), it is not duplicated. If the photo was cropped to a different ratio, a bulk review dialog lets you replace the old ratio or keep original names.",
-        "'Rename only (no sorting)' mode skips category folders and renames original files directly in place."
+        "'Prefix ratio to filename (1,60_)' is enabled by default when sorting. It prepends the 2-decimal aspect ratio so tools like Photoshop Contact Sheet II group equal ratios together.",
+        "Re-running: if a file already starts with the same ratio (e.g. 1,60_), it is not duplicated. If the photo was cropped to a different ratio, a bulk review dialog lets you replace the old ratio or keep original names.",
+        "'Rename only (no sorting)' mode skips category folders and renames original files directly in place.",
+        "Decimal comma or dot in the prefix (1,60_ / 1.60_) is chosen in Settings. Both forms are recognized, so already prefixed photos are not renamed again."
       ]
     },
     {
@@ -384,7 +378,7 @@
       "Title": "6. Confirmation, Undo & moving the app",
       "Bullets": [
         "Before every run, a confirmation summary is shown. During execution, 'START' turns into red 'STOP'.",
-        "'Undo' reverts the last action (deletes new copies, moves files back, or restores original filenames after renaming, and removes newly created empty folders). Externally modified files are safely skipped.",
+        "'Undo' reverts the last action (deletes new copies, moves files back, or restores original filenames after renaming, and removes newly created empty folders). Externally modified files are safely skipped. Files replaced by 'Overwrite' are kept in a hidden folder '.PhotoRatioSorter_prepisane' next to them: 'Undo' puts them back, the next action sends them to the Recycle Bin.",
         "Moving the app: if you move the app folder elsewhere, click 'Remove from context menu' and then 'Add to context menu' from the new location."
       ]
     }

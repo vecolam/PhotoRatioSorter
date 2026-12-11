@@ -2,7 +2,10 @@
   "Meta": {
     "Code": "sk",
     "Name": "Slovenčina",
-    "MatchCultures": [ "sk", "cs" ]
+    "MatchCultures": [
+      "sk",
+      "cs"
+    ]
   },
   "Strings": {
     "AlreadyRunningSortingTitle": "Proces prebieha",
@@ -12,7 +15,6 @@
     "IpcLoadNewPrompt": "Aplikácia je už otvorená (nečinná).\r\nChceš do nej načítať nový priečinok:\r\n{0}\r\n\r\n(Áno = načítať nový | Nie = ponechať aktuálne okno)",
     "IpcAlreadyOpenSame": "Aplikácia Triedič fotiek je už otvorená.",
     "IpcAlreadyOpenNoMulti": "Aplikácia Triedič fotiek je už otvorená (nie je povolené otvoriť viac okien naraz).",
-
     "Rule1x1Name": "1x1 štvorec",
     "RuleUpTo16x9Name": "Do 16:9",
     "RulePanoramaName": "Panoráma",
@@ -27,7 +29,6 @@
     "OpNoLimit": "bez limitu",
     "AutoNoLimit": "auto: bez limitu",
     "RatioLabel": "pomer",
-
     "CodecNoteHEIF": "Potrebné pre iPhone fotky (.heic) a .avif",
     "CodecNoteHEVC": "Vyžadované spolu s HEIF pre väčšinu .heic fotiek",
     "CodecNoteWEBP": "Potrebné pre .webp obrázky",
@@ -41,14 +42,12 @@
     "BtnContinueAnyway": "Pokračovať aj tak",
     "BtnCancel": "Zrušiť",
     "BtnClose": "Zavrieť",
-
     "DriveRootTitle": "Ochrana koreňového adresára",
     "DriveRootPrompt": "Do koreňa disku ({0}) nie je možné ukladať súbory priamo.\r\nZadaj názov nového podpriečinka, ktorý sa v ňom vytvorí:",
     "DriveRootDefaultName": "Triedene_fotky",
     "BtnCreateAndUse": "Vytvoriť a použiť",
     "InvalidFolderTitle": "Neplatný názov",
     "InvalidFolderMsg": "Zadaj platný názov priečinka (max. 80 znakov, bez \\ / : * ? \" < > |).",
-
     "SettingsTitle": "Nastavenia aplikácie",
     "SettingsLangLabel": "Jazyk rozhrania:",
     "SettingsLangAuto": "Automaticky (podľa Windows)",
@@ -64,7 +63,6 @@
     "BtnSave": "Uložiť",
     "InvalidValTitle": "Neplatná hodnota",
     "InvalidGapValMsg": "Zadaj platnú hodnotu > 1 a <= 100 (napr. 3 alebo 4:1).",
-
     "AnomalyPromptTitle": "Upozornenie na dieru alebo prekrytie",
     "AnomalyPromptIntro": "Uloženie tohto pravidla by spôsobilo nasledujúce anomálie v definícii pravidiel:\r\n",
     "AnomalyOverlapLine": "  • PREKRYTIE: {0}",
@@ -81,7 +79,6 @@
     "BtnExtendLower": "Rozšíriť nižší profil '{0}' na ({1})",
     "BtnExtendHigher": "Rozšíriť vyšší profil '{0}' na ({1})",
     "BtnDeleteNoExtend": "Vymazať bez rozšírenia",
-
     "ErrExactVal": "Zadaj platnú hodnotu (1 až 100) pre presnú zhodu (=).",
     "ErrCond1": "Neplatný zápis v Podmienke 1 (napr. 16:9 alebo 1.78, rozsah 1 až 100).",
     "ErrCond2": "Neplatný zápis v Podmienke 2 (napr. 20:9 alebo 2.22, rozsah 1 až 100).",
@@ -108,26 +105,22 @@
     "AllRatiosConflictMsg": "Pravidlo 'obidve bez limitu' sa aplikuje na VŠETKY rozmery a je v konflikte s ostatnými aktívnymi filtrami.\r\nAby nevznikla slučka, nie je možné mať aktívny žiadny iný filter.",
     "BtnActivateDisableOthers": "Aktivovať a vypnúť ostatné",
     "BtnSaveDisabled": "Uložiť ako vypnuté",
-
     "RenameDlgTitle": "Premenovať priečinok",
     "RenameDlgPrompt": "Nový názov (zmení sa pre všetky priradené pravidlá):",
     "BtnRename": "Premenovať",
-
     "DupDlgTitle": "Duplicitné názvy súborov ({0} ks)",
     "DupDlgPrompt": "Nasledujúce súbory už v cieli existujú alebo majú rovnaký názov v dávke. Vyber akciu:",
     "DupReasonDisk": "už existuje v cieli",
     "DupReasonBatch": "rovnaký názov v dávke",
     "BtnDupRename": "Premenovať (_1, _2...)",
     "BtnDupSkip": "Preskočiť duplicity",
-    "BtnDupOverwrite": "Prepísať existujúce",
+    "BtnDupOverwrite": "Prepísať (so zálohou)",
     "BtnCancelAction": "Zrušiť akciu",
-
     "ChangedPrefixTitle": "Zmenený pomer strán oproti názvu ({0} ks)",
     "ChangedPrefixPrompt": "Nasledujúce fotky už majú v názve zapísaný pomer strán, ale ich aktuálny pomer je iný (napr. po orezaní). Skontroluj zmenu:",
     "ChangedPrefixLineNote": "pôvodný: {0} -> nový: {1}",
     "BtnReplacePrefix": "Nahradiť starý pomer novým",
     "BtnKeepOriginalNames": "Ponechať pôvodné názvy",
-
     "SumTitleErrors": "Výsledok triedenia (s chybami)",
     "SumTitleAnomalies": "Výsledok triedenia (upozornenie na nezaradené fotky)",
     "SumTitleOk": "Výsledok triedenia",
@@ -136,7 +129,6 @@
     "BtnOpenErrorLog": "Otvoriť log chýb",
     "BtnOK": "OK",
     "HelpTitle": "Rýchly návod - Triedič fotiek",
-
     "AppTitle": "Triedič fotiek podľa pomeru strán",
     "Card1Title": "1. Pracovný priečinok, režim cieľa a typy súborov",
     "LblSource": "Pracovný priečinok:",
@@ -153,8 +145,8 @@
     "RdoCopy": "Kopírovať (bezpečný test)",
     "RdoMove": "Presunúť originály",
     "RdoRenameOnly": "Iba premenovať (bez triedenia)",
-    "ChkPrefixRatio": "Pridať pomer pred názov (1.60_)",
-    "ChkPrefixTooltip": "Pridá vypočítaný pomer strán (napr. 1.60_) na začiatok názvu súboru pre zoskupenie v Photoshope",
+    "ChkPrefixRatio": "Pridať pomer pred názov ({0})",
+    "ChkPrefixTooltip": "Pridá vypočítaný pomer strán (napr. {0}) na začiatok názvu súboru pre zoskupenie v Photoshope",
     "LblTypes": "Typy v priečinku:",
     "Card2Title": "2. Pravidlá pomeru strán a cieľové priečinky",
     "ColActive": "Akt.",
@@ -176,7 +168,6 @@
     "BtnStop": "ZASTAVIŤ",
     "TipHelp": "Otvoriť rýchly návod",
     "StatusReady": "Pripravené. Vyber pracovný priečinok a nastav rozdelenie.",
-
     "TargetRenameOnlyDisplay": "(Priamo v pôvodnom priečinku)",
     "TargetRenameOnlyTip": "Súbory sa iba premenujú v ich pôvodnom priečinku",
     "TargetEachSubDisplay": "(Každý podpriečinok zvlášť)",
@@ -213,7 +204,6 @@
     "TipDeleteRule": "Vymazať pravidlo",
     "ConfirmEnableAllTitle": "Všetky rozmery",
     "ConfirmEnableAllMsg": "Zapnutím pravidla pre všetky rozmery sa vypnú a uzamknú ostatné filtre (aby nevznikol konflikt ani slučka). Pokračovať?",
-
     "BrowseSourceDesc": "Vyber pracovný priečinok",
     "BrowseTargetDesc": "Vyber cieľový priečinok",
     "InfoTitle": "Info",
@@ -230,8 +220,7 @@
     "ContextErrorMsg": "Chyba úpravy menu:\r\n{0}",
     "ResetConfirmTitle": "Obnoviť",
     "ResetConfirmMsg": "Obnoviť predvolené profily (1x1, Do 16:9, Panoráma, Všetky rozmery), hranicu dier 3 a rezervu 0.005?",
-
-    "UndoCorruptMsg": "Súbor histórie last_action.json je poškodený (detail v sorting_errors.log).",
+    "UndoCorruptMsg": "Súbor histórie app\\data\\last_action.json je poškodený (detail v app\\data\\sorting_errors.log).",
     "UndoDlgTitle": "Vrátiť poslednú akciu (Späť)",
     "UndoConfirmHdr": "POTVRDENIE VRÁTENIA POSLEDNEJ AKCIE (SPÄŤ)\r\n",
     "UndoTimestamp": "Dátum a čas pôvodnej akcie: {0}",
@@ -244,10 +233,10 @@
     "UndoActRename": "Čo sa vykoná: Premenuje sa späť {0} súborov na pôvodný názov:",
     "UndoActMove": "Čo sa vykoná: Presunie sa späť {0} súborov na pôvodné miesto:",
     "UndoActCopy": "Čo sa vykoná: Vymaže sa {0} novovytvorených kópií (originály ostávajú):",
-    "UndoSkippedOverwritten": "  [PRESKOČÍ SA - pôvodne prepísaný]: {0}",
+    "UndoSkippedOverwritten": "  [PRESKOČÍ SA - prepísaný staršou verziou, bez zálohy]: {0}",
     "UndoDeleteCopyLine": "  • ZMAZAŤ kópiu: {0}",
     "UndoDirsHeader": "\r\nNovovytvorené prázdne priečinky, ktoré sa odstránia:",
-    "UndoOverwrittenWarn": "\r\nUPOZORNENIE: {0} súbor(ov) bolo pri akcii prepísaných – tie sa nedajú bezpečne vrátiť a budú preskočené.",
+    "UndoOverwrittenWarn": "\r\nUPOZORNENIE: {0} súbor(ov) prepísala staršia verzia aplikácie bez zálohy – tie sa vrátiť nedajú a budú preskočené.",
     "UndoFinalQuestion": "\r\nNaozaj chceš túto akciu vrátiť späť?",
     "BtnUndoExecute": "Vykonať Späť",
     "UndoDoneHeader": "Vrátenie akcie (Späť) dokončené.\r\n\r\n",
@@ -256,9 +245,8 @@
     "UndoDoneCopied": "Zmazaných kópií súborov: {0} ks\r\n",
     "UndoDoneDirs": "Odstránených nových prázdnych priečinkov: {0} ks",
     "UndoDoneSkippedMod": "\r\nPreskočených (medzitým upravené súbory): {0} ks",
-    "UndoDoneErrs": "\r\nPočet chýb/upozornení: {0} (pozri sorting_errors.log)",
+    "UndoDoneErrs": "\r\nPočet chýb/upozornení: {0} (pozri denník chýb)",
     "UndoDoneStatus": "Akcia Späť dokončená: súbory {0} ks, priečinky {1} ks, chýb {2}.",
-
     "ClosingRunningTitle": "Prebieha práca",
     "ClosingRunningMsg": "Práve prebieha triedenie fotiek!\r\nChceš operáciu bezpečne zastaviť po dokončení aktuálneho súboru?",
     "StatusStopping": "Zastavujem po aktuálnom súbore...",
@@ -304,7 +292,7 @@
     "ConfirmTargetRename": "Cieľ:              Priamo v pôvodnom priečinku (bez triedenia do podpriečinkov)",
     "ConfirmTargetEachSub": "Cieľ:              V každom podpriečinku zvlášť (vytvoria sa podpriečinky priamo pri fotkách)",
     "ConfirmTargetLine": "Cieľový priečinok:  {0}",
-    "ConfirmPrefixLine": "Prilepenie pomeru pred názov: ÁNO (napr. 1.60_...)",
+    "ConfirmPrefixLine": "Prilepenie pomeru pred názov: ÁNO (napr. {0}...)",
     "ConfirmCountLine": "Počet fotiek na spracovanie: {0} ks\r\n",
     "ConfirmBreakdown": "Rozpis:",
     "ConfirmAlreadyOk": "\r\nUž správne pomenované (preskočené): {0} ks",
@@ -334,8 +322,14 @@
     "SumOverlapsHdr": "\r\n--- FOTKY V PREKRYTIACH ({0} ks) ---",
     "SumOverlapsItem": "  • {0}  [{1}, pomer {2}]  | Pravidlá: {3} -> uložené do: {4}",
     "SumUndoSaved": "\r\nHistória pre tlačidlo 'Späť' bola uložená.",
-    "SumErrorsLogged": "\r\nPOZOR: Vyskytli sa chyby ({0} ks) a boli zapísané do sorting_errors.log.",
-    "StatusFinal": "Hotovo. Spracovaných: {0} ks | Mimo pravidiel: {1} | V prekrytiach: {2} | Chýb: {3}"
+    "SumErrorsLogged": "\r\nPOZOR: Vyskytli sa chyby ({0} ks) a boli zapísané do app\\data\\sorting_errors.log.",
+    "StatusFinal": "Hotovo. Spracovaných: {0} ks | Mimo pravidiel: {1} | V prekrytiach: {2} | Chýb: {3}",
+    "BtnYes": "Áno",
+    "BtnNo": "Nie",
+    "SettingsPrefixComma": "Desatinná čiarka v predpone názvu (1,40_ namiesto 1.40_)",
+    "UndoRestoreBackupLine": "      + vráti sa aj pôvodný prepísaný súbor: {0}",
+    "UndoDoneBackups": "\r\nVrátených pôvodných (prepísaných) súborov: {0} ks",
+    "SumOverwrittenBackup": "Prepísaných súborov: {0} ks (pôvodné sú v skrytom priečinku zálohy – 'Späť' ich vráti, ďalšia akcia ich presunie do koša)"
   },
   "HelpSections": [
     {
@@ -366,11 +360,12 @@
       ]
     },
     {
-      "Title": "4. Prilepenie pomeru pred názov (1.60_) a režim 'Iba premenovať'",
+      "Title": "4. Prilepenie pomeru pred názov (1,60_) a režim 'Iba premenovať'",
       "Bullets": [
-        "Voľba 'Pridať pomer pred názov (1.60_)' je pri triedení predvolene zapnutá. Doplní pomer strán na 2 desatinné miesta s bodkou pred názov súboru, takže Photoshop (Contact Sheet II) zoskupí fotky s rovnakým pomerom vedľa seba.",
-        "Opakované spustenie: ak už fotka začína rovnakým pomerom (napr. 1.60_), prefix sa neduplikuje. Ak sa fotka medzitým orezala na iný pomer, zobrazí sa hromadná kontrola s možnosťou nahradiť starý pomer novým alebo ponechať pôvodný názov.",
-        "Režim 'Iba premenovať (bez triedenia)': nepreraďuje fotky do podpriečinkov, iba premenuje pôvodné súbory priamo v ich priečinku pridaním pomeru pred názov."
+        "Voľba 'Pridať pomer pred názov (1,60_)' je pri triedení predvolene zapnutá. Doplní pomer strán na 2 desatinné miesta s bodkou pred názov súboru, takže Photoshop (Contact Sheet II) zoskupí fotky s rovnakým pomerom vedľa seba.",
+        "Opakované spustenie: ak už fotka začína rovnakým pomerom (napr. 1,60_), prefix sa neduplikuje. Ak sa fotka medzitým orezala na iný pomer, zobrazí sa hromadná kontrola s možnosťou nahradiť starý pomer novým alebo ponechať pôvodný názov.",
+        "Režim 'Iba premenovať (bez triedenia)': nepreraďuje fotky do podpriečinkov, iba premenuje pôvodné súbory priamo v ich priečinku pridaním pomeru pred názov.",
+        "Desatinnú čiarku alebo bodku v predpone (1,60_ / 1.60_) zvolíš v Nastaveniach. Obe podoby appka rozpozná, takže už označené fotky znova nepremenuje."
       ]
     },
     {
@@ -384,7 +379,7 @@
       "Title": "6. Potvrdenie, Späť (Undo) a presun aplikácie",
       "Bullets": [
         "Pred každým spustením sa zobrazí okno s rozpisom a potvrdením. Tlačidlo 'SPUSTIŤ' sa počas behu zmení na červené 'ZASTAVIŤ'.",
-        "Tlačidlo 'Späť' vráti poslednú akciu (zmaže nové kópie, vráti presunuté súbory alebo obnoví pôvodné názvy po premenovaní a zmaže nami vytvorené prázdne priečinky). Ak bol súbor medzitým upravený, bezpečne ho preskočí.",
+        "Tlačidlo 'Späť' vráti poslednú akciu (zmaže nové kópie, vráti presunuté súbory alebo obnoví pôvodné názvy po premenovaní a zmaže nami vytvorené prázdne priečinky). Ak bol súbor medzitým upravený, bezpečne ho preskočí. Súbory nahradené voľbou 'Prepísať' sa odložia do skrytého priečinka '.PhotoRatioSorter_prepisane' vedľa nich: 'Späť' ich vráti, ďalšia akcia ich presunie do koša.",
         "Presun aplikácie: ak priečinok s aplikáciou presunieš inam, v apke na novom mieste klikni na 'Odobrať z pravého kliku' a znova na 'Pridať do pravého kliku'."
       ]
     }

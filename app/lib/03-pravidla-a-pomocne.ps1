@@ -1,0 +1,527 @@
+﻿# Photo Ratio Sorter - Constants, app state, file/folder helpers, ratio rules and their gap/overlap checks
+# Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
+
+$StandardExtensions = @(".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif")
+$RawExtensions      = @(".dng", ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".sr2", ".orf", ".rw2", ".raf", ".pef", ".srw")
+$WicExtensions      = @(".heic", ".heif", ".webp", ".avif") + $RawExtensions
+$SupportedExtensions = $StandardExtensions + $WicExtensions
+
+$InvCulture = [System.Globalization.CultureInfo]::InvariantCulture
+$Ratio16x9  = 16.0 / 9.0
+
+$CodecCatalog = @(
+    [PSCustomObject]@{ Id="HEIF"; Name="HEIF Image Extensions"; PkgPattern="Microsoft.HEIFImageExtension";  StoreId="9PMMSR1CGPWG"; Exts=@(".heic",".heif",".avif"); Note=(Get-LocText "CodecNoteHEIF") }
+    [PSCustomObject]@{ Id="HEVC"; Name="HEVC Video Extensions"; PkgPattern="Microsoft.HEVCVideoExtension*"; StoreId="9NMZLZ57R3T7"; Exts=@(".heic",".heif");        Note=(Get-LocText "CodecNoteHEVC") }
+    [PSCustomObject]@{ Id="WEBP"; Name="WebP Image Extensions"; PkgPattern="Microsoft.WebpImageExtension";  StoreId="9PG2DK419DRG"; Exts=@(".webp");                Note=(Get-LocText "CodecNoteWEBP") }
+    [PSCustomObject]@{ Id="AV1";  Name="AV1 Video Extension";   PkgPattern="Microsoft.AV1VideoExtension";   StoreId="9MVZQVXJBQ9V"; Exts=@(".avif");                Note=(Get-LocText "CodecNoteAV1") }
+    [PSCustomObject]@{ Id="RAW";  Name="Raw Image Extension";   PkgPattern="Microsoft.RawImageExtension";   StoreId="9NCTDW2W1BH8"; Exts=$RawExtensions;            Note=(Get-LocText "CodecNoteRAW") }
+)
+
+function Get-DefaultRules {
+    return @(
+        [PSCustomObject]@{ Id="1_1";      Name=(Get-LocText "Rule1x1Name");      Op1=">=";   Val1=1.00;       Expr1="1.00"; Op2="<";    Val2=1.06;       Expr2="1.06"; Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "Rule1x1Folder") }
+        [PSCustomObject]@{ Id="Standard"; Name=(Get-LocText "RuleUpTo16x9Name"); Op1=">=";   Val1=1.06;       Expr1="1.06"; Op2="<=";   Val2=$Ratio16x9; Expr2="16:9"; Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RuleUpTo16x9Folder") }
+        [PSCustomObject]@{ Id="Panorama"; Name=(Get-LocText "RulePanoramaName"); Op1=">";    Val1=$Ratio16x9; Expr1="16:9"; Op2="none"; Val2=999.0;      Expr2="";     Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RulePanoramaFolder") }
+        [PSCustomObject]@{ Id="All";      Name=(Get-LocText "RuleAllName");      Op1="none"; Val1=1.00;       Expr1="";     Op2="none"; Val2=999.0;      Expr2="";     Active=$false; IsCustom=$false; TargetFolder=(Get-LocText "RuleAllFolder") }
+    )
+}
+
+$script:IsUpdatingUI = $false
+$script:IsFormattingPath = $false
+$script:IsRunning = $false
+$script:CancelRequested = $false
+$script:Rules = New-Object System.Collections.Generic.List[object]
+$script:RuleRows = @()
+$script:FolderPool = New-Object System.Collections.Generic.List[string]
+$script:WindowIcon = $null
+$script:LastAnomaliesText = ""
+$script:MaxCheckedRatio = 3.0
+$script:RatioTolerance = 0.005
+$script:LastScannedKey = ""
+$script:TypeCheckBoxes = @()
+$script:UncheckedExtensions = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+$script:ConfigLoaded = $false
+$script:SavePending = $false
+$script:SourcePathFull = ""
+$script:TargetPathFull = ""
+$script:UserPrefixRatioChecked = $true
+$script:PrefixDecimalComma = $true
+$script:StartAfterScan = $false
+
+# Background async scanning state
+$script:ScanPowerShell = $null
+$script:ScanAsyncResult = $null
+$script:ScanSpinnerIdx  = 0
+$script:SpinnerChars    = @("◐", "◓", "◑", "◒")
+
+$script:SaveDelayTimer = New-Object System.Windows.Forms.Timer -Property @{ Interval = 2000 }
+$script:SaveDelayTimer.Add_Tick({
+    $script:SaveDelayTimer.Stop()
+    if ($script:SavePending) {
+        $script:SavePending = $false
+        Save-Config
+    }
+})
+
+function Request-DelayedSaveConfig {
+    if (-not $script:ConfigLoaded -or $script:IsUpdatingUI -or $script:IsFormattingPath) { return }
+    $script:SavePending = $true
+    $script:SaveDelayTimer.Stop()
+    $script:SaveDelayTimer.Start()
+}
+
+foreach ($dr in (Get-DefaultRules)) {
+    [void]$script:Rules.Add($dr)
+    [void]$script:FolderPool.Add($dr.TargetFolder)
+}
+
+function Format-ShortPath([string]$Path, [int]$MaxLen = 64) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or $Path.Length -le $MaxLen) { return $Path }
+    $parts = $Path.Split('\')
+    if ($parts.Count -ge 3) {
+        $head = $parts[0] + '\' + $parts[1]
+        $tail = $parts[$parts.Count - 1]
+        for ($i = $parts.Count - 2; $i -ge 2; $i--) {
+            $candTail = $parts[$i] + '\' + $tail
+            if (($head.Length + 5 + $candTail.Length) -le $MaxLen) { $tail = $candTail } else { break }
+        }
+        $short = "$head\...\$tail"
+        if ($short.Length -le $MaxLen) { return $short }
+    }
+    $half = [Math]::Max(8, [int](($MaxLen - 3) / 2))
+    return ($Path.Substring(0, $half) + "..." + $Path.Substring($Path.Length - $half))
+}
+
+function Clear-ContainerTextSelection($Container) {
+    foreach ($ctrl in $Container.Controls) {
+        if ($ctrl -is [System.Windows.Forms.TextBoxBase]) {
+            $ctrl.Select(0, 0)
+        } elseif ($ctrl -is [System.Windows.Forms.ComboBox] -and $ctrl.DropDownStyle -eq [System.Windows.Forms.ComboBoxStyle]::DropDown) {
+            $ctrl.SelectionStart = 0; $ctrl.SelectionLength = 0
+        } elseif ($ctrl.HasChildren) {
+            Clear-ContainerTextSelection $ctrl
+        }
+    }
+}
+
+function Clear-DialogTextSelection($FormControl, $FocusTarget) {
+    if ($null -ne $FocusTarget) {
+        $FormControl.ActiveControl = $FocusTarget
+        $FocusTarget.Focus()
+    }
+    Clear-ContainerTextSelection $FormControl
+}
+
+function Save-AppState([bool]$Running) {
+    try {
+        $st = [ordered]@{ Pid = $PID; IsRunning = $Running } | ConvertTo-Json
+        [System.IO.File]::WriteAllText($IpcStatePath, $st, (New-Object System.Text.UTF8Encoding $false))
+    } catch {}
+}
+
+function Initialize-AppIcon {
+    $bmp = New-Object System.Drawing.Bitmap(48, 48)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $b1 = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(43, 108, 176))
+    $b2 = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(221, 107, 32))
+    $pw = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 2)
+    $bs = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 235, 130))
+    $bh = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 250, 240))
+    $g.FillRectangle($b1, 4, 10, 32, 22); $g.DrawRectangle($pw, 4, 10, 32, 22)
+    $g.FillRectangle($b2, 14, 16, 30, 24); $g.DrawRectangle($pw, 14, 16, 30, 24)
+    $g.FillEllipse($bs, 33, 20, 6, 6)
+    $pts = [System.Drawing.Point[]]@((New-Object System.Drawing.Point(16,38)),(New-Object System.Drawing.Point(24,26)),(New-Object System.Drawing.Point(31,34)),(New-Object System.Drawing.Point(36,29)),(New-Object System.Drawing.Point(42,38)))
+    $g.FillPolygon($bh, $pts)
+    $g.Dispose(); $b1.Dispose(); $b2.Dispose(); $pw.Dispose(); $bs.Dispose(); $bh.Dispose()
+    $script:WindowIcon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+    if (-not (Test-Path -LiteralPath $IconPath)) { try {
+        $ms = New-Object System.IO.MemoryStream
+        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $png = $ms.ToArray(); $ms.Dispose()
+        $fs = [System.IO.File]::Open($IconPath, [System.IO.FileMode]::Create); $bw = New-Object System.IO.BinaryWriter($fs)
+        $bw.Write([uint16]0); $bw.Write([uint16]1); $bw.Write([uint16]1); $bw.Write([byte]48); $bw.Write([byte]48); $bw.Write([byte]0); $bw.Write([byte]0)
+        $bw.Write([uint16]1); $bw.Write([uint16]32); $bw.Write([uint32]$png.Length); $bw.Write([uint32]22); $bw.Write($png)
+        $bw.Close(); $fs.Dispose()
+    } catch {} }
+    $bmp.Dispose()
+}
+
+# The error log keeps history across runs. Each run/undo sets a header that is written
+# only together with its first error, and the file is trimmed when it grows over 2 MB.
+$script:PendingLogHeader = ""
+function Start-ErrorLogSection([string]$Title) {
+    $script:PendingLogHeader = "`r`n===== $Title  $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) ====="
+}
+function Write-ErrorLog([string]$Message) {
+    try {
+        if ((Test-Path -LiteralPath $LogPath) -and ((Get-Item -LiteralPath $LogPath).Length -gt 2MB)) {
+            $all = [System.IO.File]::ReadAllText($LogPath)
+            [System.IO.File]::WriteAllText($LogPath, "[...]`r`n" + $all.Substring($all.Length - 1MB), (New-Object System.Text.UTF8Encoding $true))
+        }
+        if ($script:PendingLogHeader) {
+            Add-Content -LiteralPath $LogPath -Value $script:PendingLogHeader -Encoding UTF8
+            $script:PendingLogHeader = ""
+        }
+        Add-Content -LiteralPath $LogPath -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] $Message" -Encoding UTF8
+    } catch {}
+}
+
+# Writes a text file so that a crash in the middle never leaves a half-written file behind:
+# the text goes to "<file>.tmp" first and then replaces the original in one step.
+function Write-TextFileAtomic([string]$Path, [string]$Text) {
+    $tmp = "$Path.tmp"
+    [System.IO.File]::WriteAllText($tmp, $Text, (New-Object System.Text.UTF8Encoding $true))
+    if ([System.IO.File]::Exists($Path)) {
+        try { [System.IO.File]::Replace($tmp, $Path, $null) }
+        catch { [System.IO.File]::Copy($tmp, $Path, $true); [System.IO.File]::Delete($tmp) }
+    } else {
+        [System.IO.File]::Move($tmp, $Path)
+    }
+}
+
+# Creates a folder including missing parent folders and records every folder it created
+# (top-down), so that Undo can remove all of them again (deepest first).
+function New-DirectoryTracked([string]$Path, $CreatedList) {
+    if ([System.IO.Directory]::Exists($Path)) { return }
+    $missing = New-Object System.Collections.Generic.List[string]
+    $p = $Path.TrimEnd('\')
+    while (-not [string]::IsNullOrEmpty($p) -and -not [System.IO.Directory]::Exists($p)) {
+        $missing.Insert(0, $p)
+        $p = [System.IO.Path]::GetDirectoryName($p)
+    }
+    [void][System.IO.Directory]::CreateDirectory($Path)
+    foreach ($m in $missing) { if ($CreatedList -notcontains $m) { [void]$CreatedList.Add($m) } }
+}
+
+# True for files inside the hidden backup folder of overwritten files (never sorted again)
+function Test-InBackupDir([string]$DirPath) {
+    return ($DirPath.IndexOf("\$BackupDirName", [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
+# Sends a file to the Recycle Bin. Returns $false if it was not possible (the file stays where it is).
+function Send-ToRecycleBin([string]$Path) {
+    try {
+        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
+        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Path, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+        return $true
+    } catch {
+        Write-ErrorLog "Could not move to Recycle Bin '$Path': $($_.Exception.Message)"
+        return $false
+    }
+}
+
+# Removes the folder (and its empty parents up to the backup root) if they are empty
+function Remove-EmptyBackupDirs([string]$FilePath) {
+    $d = [System.IO.Path]::GetDirectoryName($FilePath)
+    while (-not [string]::IsNullOrEmpty($d) -and (Test-InBackupDir $d)) {
+        try {
+            if ([System.IO.Directory]::Exists($d) -and [System.IO.Directory]::GetFileSystemEntries($d).Count -eq 0) { [System.IO.Directory]::Delete($d) } else { break }
+        } catch { break }
+        if ([System.IO.Path]::GetFileName($d) -eq $BackupDirName) { break }
+        $d = [System.IO.Path]::GetDirectoryName($d)
+    }
+}
+
+# Called before a new action replaces the Undo history: backups of overwritten files from the
+# previous action can no longer be restored by Undo, so they go to the Recycle Bin (not deleted).
+function Clear-PreviousUndoBackups {
+    if (-not (Test-Path -LiteralPath $UndoPath)) { return }
+    try { $prev = (Get-Content -LiteralPath $UndoPath -Raw -Encoding UTF8) | ConvertFrom-Json } catch { return }
+    if ($null -eq $prev -or $null -eq $prev.Operations) { return }
+    foreach ($op in @($prev.Operations)) {
+        $bp = [string]$op.BackupPath
+        if ([string]::IsNullOrWhiteSpace($bp) -or -not (Test-Path -LiteralPath $bp)) { continue }
+        if (Send-ToRecycleBin $bp) { Remove-EmptyBackupDirs $bp }
+    }
+}
+
+function Test-ValidFolderName([string]$Name) {
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    $t = $Name.Trim()
+    if ($t.Length -gt 80) { return $false }
+    if ($t -eq "." -or $t -eq ".." -or $Name.EndsWith(" ") -or $Name.EndsWith(".")) { return $false }
+    foreach ($c in [System.IO.Path]::GetInvalidFileNameChars()) { if ($Name.IndexOf($c) -ge 0) { return $false } }
+    if ($Name -match '[\x00-\x1F]') { return $false }
+    $res = @("CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9")
+    return ($res -notcontains $t.ToUpperInvariant())
+}
+
+function Test-ValidDirectoryPath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    $t = $Path.Trim()
+    if ($t.Length -gt 248) { return $false }
+    foreach ($c in [System.IO.Path]::GetInvalidPathChars()) { if ($t.IndexOf($c) -ge 0) { return $false } }
+    if ($t -match '[*?<>|"\x00-\x1F]') { return $false }
+    if ($t.Length -gt 2 -and $t.IndexOf(':', 2) -ge 0) { return $false }
+    if (-not [System.IO.Path]::IsPathRooted($t)) { return $false }
+    try { $null = [System.IO.Path]::GetFullPath($t); return $true } catch { return $false }
+}
+
+function Test-IsDriveRoot([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    try {
+        $full = [System.IO.Path]::GetFullPath($Path.Trim()).TrimEnd('\')
+        $root = [System.IO.Path]::GetPathRoot($full).TrimEnd('\')
+        return ($full.Equals($root, [System.StringComparison]::OrdinalIgnoreCase))
+    } catch { return $false }
+}
+
+function Get-UniqueFilePath([string]$TargetPath) {
+    if (-not (Test-Path -LiteralPath $TargetPath)) { return $TargetPath }
+    $dir = [System.IO.Path]::GetDirectoryName($TargetPath); $name = [System.IO.Path]::GetFileNameWithoutExtension($TargetPath); $ext = [System.IO.Path]::GetExtension($TargetPath)
+    $i = 1; do { $c = Join-Path $dir ("{0}_{1}{2}" -f $name, $i, $ext); $i++ } while (Test-Path -LiteralPath $c)
+    return $c
+}
+
+function Parse-AspectRatioInput([string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text) -or $Text.Length -gt 20) { return $null }
+    $clean = $Text.Trim().Replace(',', '.')
+    if ($clean -match '^(\d+(?:\.\d+)?)\s*[:xX/]\s*(\d+(?:\.\d+)?)$') {
+        $a = 0.0; $b = 0.0
+        if ([double]::TryParse($Matches[1], [System.Globalization.NumberStyles]::Float, $InvCulture, [ref]$a) -and
+            [double]::TryParse($Matches[2], [System.Globalization.NumberStyles]::Float, $InvCulture, [ref]$b) -and
+            $a -gt 0 -and $b -gt 0 -and (-not [double]::IsNaN($a)) -and (-not [double]::IsNaN($b)) -and
+            (-not [double]::IsInfinity($a)) -and (-not [double]::IsInfinity($b))) {
+            $res = [Math]::Max($a, $b) / [Math]::Min($a, $b)
+            if ($res -ge 1.0 -and $res -le 100.0) { return $res }
+        }
+        return $null
+    }
+    $v = 0.0
+    if ([double]::TryParse($clean, [System.Globalization.NumberStyles]::Float, $InvCulture, [ref]$v) -and
+        (-not [double]::IsNaN($v)) -and (-not [double]::IsInfinity($v)) -and $v -ge 1.0 -and $v -le 100.0) { return $v }
+    return $null
+}
+
+function Format-Num([double]$V) { return $V.ToString("0.####", $InvCulture) }
+# Ratio prefix in file names: "1,40_name.jpg" (decimal comma, default) or "1.40_name.jpg" (setting PrefixDecimalComma)
+function Format-RatioPrefix([double]$Ratio) {
+    $s = $Ratio.ToString("0.00", $InvCulture)
+    if ($script:PrefixDecimalComma) { $s = $s.Replace('.', ',') }
+    return ($s + "_")
+}
+function Split-RatioPrefix([string]$FileName) {
+    # Both separators are recognized, so files prefixed by an older version are never prefixed twice
+    $m = [regex]::Match($FileName, '^(\d+[.,]\d{2}_)(.+)$')
+    if ($m.Success) {
+        return [PSCustomObject]@{ HasPrefix=$true; Prefix=$m.Groups[1].Value; RestName=$m.Groups[2].Value }
+    }
+    return [PSCustomObject]@{ HasPrefix=$false; Prefix=""; RestName=$FileName }
+}
+# "1,40_" and "1.40_" mean the same ratio
+function Test-SameRatioPrefix([string]$A, [string]$B) { return ($A.Replace(',', '.') -eq $B.Replace(',', '.')) }
+
+function Clone-Rule($R) {
+    return [PSCustomObject]@{ Id=$R.Id; Name=$R.Name; Op1=$R.Op1; Val1=$R.Val1; Expr1=$R.Expr1; Op2=$R.Op2; Val2=$R.Val2; Expr2=$R.Expr2; Active=$R.Active; IsCustom=$R.IsCustom; TargetFolder=$R.TargetFolder }
+}
+function Test-IsAllRatiosRule($Rule) { return ($Rule.Op1 -eq "none" -and $Rule.Op2 -eq "none") }
+
+function Format-RuleCondition($Rule) {
+    if ($Rule.Op1 -eq "=") { return "= $(Format-Num $Rule.Val1)" }
+    if (Test-IsAllRatiosRule $Rule) { return (Get-LocText "CondAllRatios") }
+    $p = @()
+    if ($Rule.Op1 -ne "none") { $p += "$($Rule.Op1) $(Format-Num $Rule.Val1)" }
+    if ($Rule.Op2 -ne "none") { $p += "$($Rule.Op2) $(Format-Num $Rule.Val2)" }
+    return ($p -join " $(Get-LocText 'CondAnd') ")
+}
+
+function Test-RuleMatch($Rule, [double]$Ratio, [switch]$ExactPoint, [switch]$IgnoreActive) {
+    if (-not $IgnoreActive -and -not $Rule.Active) { return $false }
+    if ($Rule.Op1 -eq "=") {
+        $tol = if ($ExactPoint) { 1e-7 } else { [Math]::Max(0.0005, $script:RatioTolerance) }
+        return ([Math]::Abs($Ratio - $Rule.Val1) -le $tol)
+    }
+    $tol = if ($IgnoreActive) { 1e-9 } else { [Math]::Max(1e-9, $script:RatioTolerance) }
+    $ok1 = switch ($Rule.Op1) { ">=" { $Ratio -ge ($Rule.Val1 - $tol) } ">" { $Ratio -gt ($Rule.Val1 + $tol) } "none" { $true } default { $false } }
+    if (-not $ok1) { return $false }
+    $ok2 = switch ($Rule.Op2) { "<" { $Ratio -lt ($Rule.Val2 - $tol) } "<=" { $Ratio -le ($Rule.Val2 + $tol) } "none" { $true } default { $true } }
+    return $ok2
+}
+
+function Sort-RulesList($List) {
+    $sorted = $List | Sort-Object `
+        @{ Expression = { if (Test-IsAllRatiosRule $_) { -1 } elseif ($_.Op1 -eq "=") { 0 } else { 1 } } }, `
+        @{ Expression = { if ($_.Op1 -eq "none") { 1.0 } else { $_.Val1 } } }, `
+        @{ Expression = { if ($_.Op1 -eq ">") { 1 } else { 0 } } }, `
+        @{ Expression = { if ($_.Op2 -eq "none") { 9999.0 } else { $_.Val2 } } }
+    $List.Clear()
+    foreach ($s in $sorted) { [void]$List.Add($s) }
+}
+
+function Get-ImageDimensions([string]$FilePath, [string]$Ext) {
+    $fs = $null; $img = $null
+    try {
+        $fs = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        if ($StandardExtensions -contains $Ext) {
+            $img = [System.Drawing.Image]::FromStream($fs, $false, $false)
+            return @([double]$img.Width, [double]$img.Height)
+        } else {
+            $dec = [System.Windows.Media.Imaging.BitmapDecoder]::Create($fs, [System.Windows.Media.Imaging.BitmapCreateOptions]::DelayCreation, [System.Windows.Media.Imaging.BitmapCacheOption]::None)
+            $fr = $dec.Frames[0]
+            return @([double]$fr.PixelWidth, [double]$fr.PixelHeight)
+        }
+    } finally {
+        if ($null -ne $img) { $img.Dispose() }
+        if ($null -ne $fs)  { $fs.Dispose() }
+    }
+}
+
+function Get-InstalledCodecsStatus {
+    $installedPkgs = @(Get-AppxPackage -Name "Microsoft.*Extension*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+    $res = @()
+    foreach ($c in $CodecCatalog) {
+        $ok = @($installedPkgs | Where-Object { $_ -like $c.PkgPattern }).Count -gt 0
+        $res += [PSCustomObject]@{ Codec=$c; Installed=$ok }
+    }
+    return $res
+}
+
+function Get-MissingCodecsForExts([string[]]$Exts) {
+    $needed = @()
+    foreach ($c in $CodecCatalog) {
+        $hits = @($Exts | Where-Object { $c.Exts -contains $_ })
+        if ($hits.Count -gt 0) { $needed += $c }
+    }
+    if ($needed.Count -eq 0) { return @() }
+    $status = Get-InstalledCodecsStatus
+    return @($status | Where-Object { (-not $_.Installed) -and ($needed -contains $_.Codec) } | ForEach-Object { $_.Codec })
+}
+
+function Get-RangeAnomalies($RuleList) {
+    $ratioRules = @($RuleList | Where-Object { -not (Test-IsAllRatiosRule $_) })
+    $gaps = New-Object System.Collections.Generic.List[object]
+    $overlaps = New-Object System.Collections.Generic.List[object]
+    $gapLimit = if ($script:MaxCheckedRatio -ge 999.0) { 999.0 } else { $script:MaxCheckedRatio }
+
+    if ($ratioRules.Count -eq 0) {
+        $gTxt = if ($gapLimit -ge 999.0) { Get-LocText "NoGapDefinedRule" } else { ">= 1 $(Get-LocText 'CondAnd') <= $(Format-Num $gapLimit)" }
+        $gaps.Add([PSCustomObject]@{ Text=$gTxt; Min=1.0; Max=$gapLimit; IsPoint=$false })
+        return [PSCustomObject]@{ Gaps=$gaps; Overlaps=$overlaps; HasAnomalies=$true }
+    }
+
+    $rawPts = New-Object System.Collections.Generic.List[double]
+    [void]$rawPts.Add(1.0); [void]$rawPts.Add(999.0)
+    if ($gapLimit -lt 999.0) { [void]$rawPts.Add($gapLimit) }
+    foreach ($r in $ratioRules) {
+        if ($r.Op1 -ne "none" -and $r.Val1 -ge 1.0) { [void]$rawPts.Add($r.Val1) }
+        if ($r.Op2 -ne "none" -and $r.Val2 -lt 999.0) { [void]$rawPts.Add($r.Val2) }
+    }
+    $pts = New-Object System.Collections.Generic.List[double]
+    foreach ($p in ($rawPts | Sort-Object)) {
+        if ($pts.Count -eq 0 -or ([Math]::Abs($p - $pts[$pts.Count - 1]) -gt 1e-7)) { [void]$pts.Add($p) }
+    }
+
+    $segs = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $pts.Count; $i++) {
+        $p = $pts[$i]
+        if ($p -lt 999.0) {
+            $m = @($ratioRules | Where-Object { Test-RuleMatch $_ $p -ExactPoint -IgnoreActive })
+            $segs.Add([PSCustomObject]@{ IsPoint=$true; A=$p; B=$p; Count=$m.Count; Rules=$m })
+        }
+        if ($i -lt ($pts.Count - 1)) {
+            $pNext = $pts[$i + 1]
+            $mid = if ($pNext -ge 999.0) { $p + 1.0 } else { ($p + $pNext) / 2.0 }
+            $m = @($ratioRules | Where-Object { $_.Op1 -ne "=" -and (Test-RuleMatch $_ $mid -IgnoreActive) })
+            $segs.Add([PSCustomObject]@{ IsPoint=$false; A=$p; B=$pNext; Count=$m.Count; Rules=$m })
+        }
+    }
+
+    $flushRun = {
+        param($run, $isGap, $targetList)
+        if ($run.Count -eq 0) { return }
+        $first = $run[0]; $last = $run[$run.Count - 1]
+        if ($run.Count -eq 1 -and $first.IsPoint) {
+            $targetList.Add([PSCustomObject]@{ Text="= $(Format-Num $first.A)"; Min=$first.A; Max=$first.A; IsPoint=$true; Rules=$first.Rules })
+        } else {
+            $lOp = if ($first.IsPoint) { ">=" } else { ">" }
+            $rOp = if ($last.B -ge 999.0) { "none" } elseif ($last.IsPoint) { "<=" } else { "<" }
+            $txt = "$lOp $(Format-Num $first.A)"
+            if ($rOp -ne "none") { $txt += " $(Get-LocText 'CondAnd') $rOp $(Format-Num $last.B)" }
+            if (-not $isGap -and $first.Rules.Count -gt 0) { $txt += " [" + (($first.Rules | ForEach-Object { $_.Name }) -join " + ") + "]" }
+            $targetList.Add([PSCustomObject]@{ Text=$txt; Min=$first.A; Max=$last.B; IsPoint=$false; Rules=$first.Rules })
+        }
+    }
+
+    $gapRun = @(); $ovRun = @()
+    foreach ($s in $segs) {
+        $isGapSeg = ($s.Count -eq 0) -and ($s.A -lt ($gapLimit - 1e-7))
+        if ($isGapSeg) {
+            if ($ovRun.Count -gt 0) { & $flushRun $ovRun $false $overlaps; $ovRun = @() }
+            $gapRun += $s
+        } elseif ($s.Count -gt 1) {
+            if ($gapRun.Count -gt 0) { & $flushRun $gapRun $true $gaps; $gapRun = @() }
+            $sig = ($s.Rules | ForEach-Object { $_.Id }) -join "|"
+            if ($ovRun.Count -gt 0 -and ((($ovRun[0].Rules | ForEach-Object { $_.Id }) -join "|") -ne $sig)) { & $flushRun $ovRun $false $overlaps; $ovRun = @() }
+            $ovRun += $s
+        } else {
+            if ($gapRun.Count -gt 0) { & $flushRun $gapRun $true $gaps; $gapRun = @() }
+            if ($ovRun.Count -gt 0) { & $flushRun $ovRun $false $overlaps; $ovRun = @() }
+        }
+    }
+    if ($gapRun.Count -gt 0) { & $flushRun $gapRun $true $gaps }
+    if ($ovRun.Count -gt 0)  { & $flushRun $ovRun $false $overlaps }
+    return [PSCustomObject]@{ Gaps=$gaps; Overlaps=$overlaps; HasAnomalies=($gaps.Count -gt 0 -or $overlaps.Count -gt 0) }
+}
+
+function Flip-LowerToUpper([string]$Op1) { if ($Op1 -eq ">=") { return "<" } else { return "<=" } }
+function Flip-UpperToLower([string]$Op2) { if ($Op2 -eq "<") { return ">=" } else { return ">" } }
+
+function Try-AutoHealRules($BaseRules, $CandRule, $ReplaceRule = $null) {
+    if (Test-IsAllRatiosRule $CandRule) { return $null }
+    $copy = New-Object System.Collections.Generic.List[object]
+    $candCopy = Clone-Rule $CandRule
+    foreach ($r in $BaseRules) { if ($null -ne $ReplaceRule -and $r -eq $ReplaceRule) { continue }; [void]$copy.Add((Clone-Rule $r)) }
+    [void]$copy.Add($candCopy)
+    $changes = New-Object System.Collections.Generic.List[string]
+
+    $others = @($copy | Where-Object { $_ -ne $candCopy -and (-not (Test-IsAllRatiosRule $_)) })
+    foreach ($o in $others) {
+        $anom = Get-RangeAnomalies @($candCopy, $o)
+        if ($anom.Overlaps.Count -eq 0) { continue }
+
+        if ($candCopy.Op1 -eq "=") {
+            if ($o.Op1 -eq "=") { return $null }
+            $v = $candCopy.Val1
+            $extL = ($o.Op1 -eq "none" -or $o.Val1 -lt ($v - 1e-7)); $extR = ($o.Op2 -eq "none" -or $o.Val2 -gt ($v + 1e-7))
+            if ($extL -and $extR) {
+                $sp = Clone-Rule $o; $sp.Id="split_"+[guid]::NewGuid().ToString("N").Substring(0,6); $sp.Name="$($o.Name) (2)"
+                $sp.Op1=">"; $sp.Val1=$v; $sp.Expr1=$candCopy.Expr1; $o.Op2="<"; $o.Val2=$v; $o.Expr2=$candCopy.Expr1
+                [void]$copy.Add($sp); [void]$changes.Add((Get-LocText "HealSplit" $o.Name (Format-Num $v)))
+            } elseif ($extL) { $o.Op2="<"; $o.Val2=$v; $o.Expr2=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
+            elseif ($extR)   { $o.Op1=">"; $o.Val1=$v; $o.Expr1=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
+            else { return $null }
+        } else {
+            if ($o.Op1 -eq "=") { return $null }
+            $cMin = if ($candCopy.Op1 -eq "none") { 1.0 } else { $candCopy.Val1 }
+            $cMax = if ($candCopy.Op2 -eq "none") { 999.0 } else { $candCopy.Val2 }
+            $oMin = if ($o.Op1 -eq "none") { 1.0 } else { $o.Val1 }
+            $oMax = if ($o.Op2 -eq "none") { 999.0 } else { $o.Val2 }
+            $hasL = ($oMin -lt ($cMin - 1e-7)) -or (([Math]::Abs($oMin - $cMin) -le 1e-7) -and $o.Op1 -ne ">" -and $candCopy.Op1 -eq ">")
+            $hasR = ($oMax -gt ($cMax + 1e-7)) -or (([Math]::Abs($oMax - $cMax) -le 1e-7) -and $o.Op2 -ne "<" -and $candCopy.Op2 -eq "<")
+            if ($hasL -and $hasR) {
+                $sp = Clone-Rule $o; $sp.Id="split_"+[guid]::NewGuid().ToString("N").Substring(0,6); $sp.Name="$($o.Name) (2)"
+                $sp.Op1=Flip-UpperToLower $candCopy.Op2; $sp.Val1=$cMax; $sp.Expr1=$candCopy.Expr2
+                $o.Op2=Flip-LowerToUpper $candCopy.Op1; $o.Val2=$cMin; $o.Expr2=$candCopy.Expr1
+                [void]$copy.Add($sp); [void]$changes.Add((Get-LocText "HealSplitTwo" $o.Name))
+            } elseif ($hasL) { $o.Op2=Flip-LowerToUpper $candCopy.Op1; $o.Val2=$cMin; $o.Expr2=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
+            elseif ($hasR)   { $o.Op1=Flip-UpperToLower $candCopy.Op2; $o.Val1=$cMax; $o.Expr1=$candCopy.Expr2; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
+            else { return $null }
+        }
+    }
+
+    $check = Get-RangeAnomalies $copy
+    foreach ($g in $check.Gaps) {
+        if ($candCopy.Op1 -ne "=" -and $candCopy.Op1 -ne "none" -and ([Math]::Abs($g.Max - $candCopy.Val1) -le 1e-7)) {
+            $ln = $copy | Where-Object { $_ -ne $candCopy -and (-not (Test-IsAllRatiosRule $_)) -and $_.Op1 -ne "=" -and $_.Op2 -ne "none" -and ([Math]::Abs($_.Val2 - $g.Min) -le 1e-7) } | Select-Object -First 1
+            if ($null -ne $ln) { $ln.Op2=Flip-LowerToUpper $candCopy.Op1; $ln.Val2=$candCopy.Val1; $ln.Expr2=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $ln.Name (Format-RuleCondition $ln))) }
+        }
+        if ($candCopy.Op1 -ne "=" -and $candCopy.Op2 -ne "none" -and ([Math]::Abs($g.Min - $candCopy.Val2) -le 1e-7)) {
+            $rn = $copy | Where-Object { $_ -ne $candCopy -and (-not (Test-IsAllRatiosRule $_)) -and $_.Op1 -ne "=" -and ([Math]::Abs($_.Val1 - $g.Max) -le 1e-7) } | Select-Object -First 1
+            if ($null -ne $rn) { $rn.Op1=Flip-UpperToLower $candCopy.Op2; $rn.Val1=$candCopy.Val2; $rn.Expr1=$candCopy.Expr2; [void]$changes.Add((Get-LocText "HealAdjusted" $rn.Name (Format-RuleCondition $rn))) }
+        }
+    }
+
+    if ((Get-RangeAnomalies $copy).HasAnomalies) { return $null }
+    return [PSCustomObject]@{ Rules=$copy; Description=($changes -join "; ") }
+}
