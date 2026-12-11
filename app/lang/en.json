@@ -50,7 +50,7 @@
     "SettingsTitle": "Application Settings",
     "SettingsLangLabel": "Interface language:",
     "SettingsLangAuto": "Automatic (Windows)",
-    "SettingsLangRestartNote": "Note: Restart the application to apply a language change.",
+    "SettingsLangRestartNote": "Language change: the app offers to restart itself.",
     "SettingsMaxGapLabel": "Max ratio checked for gaps:",
     "SettingsNoLimit": "No limit (check up to infinity)",
     "SettingsGapHint": "Above this value (default 3, max. 100), empty range is not reported as a gap.",
@@ -139,7 +139,7 @@
     "RdoDestCustom": "Custom target folder:",
     "ChkSubfolders": "Include subfolders",
     "LblTarget": "Target path:",
-    "ChkNoSubfolders": "Do not create subfolders (directly to target)",
+    "ChkNoSubfolders": "No subfolders (directly into target)",
     "LblMode": "Mode:",
     "RdoCopy": "Copy (safe test)",
     "RdoMove": "Move originals",
@@ -328,7 +328,8 @@
     "SettingsPrefixComma": "Decimal comma in the file name prefix (1,40_ instead of 1.40_)",
     "UndoRestoreBackupLine": "      + the original file that was overwritten will be put back: {0}",
     "UndoDoneBackups": "\r\nOverwritten originals put back: {0} pcs",
-    "SumOverwrittenBackup": "Overwritten files: {0} pcs (originals kept in a hidden backup folder – 'Undo' puts them back, the next action sends them to the Recycle Bin)"
+    "SumOverwrittenBackup": "Overwritten files: {0} pcs (originals kept in a hidden backup folder – 'Undo' puts them back, the next action sends them to the Recycle Bin)",
+    "SettingsLangRestartAsk": "The language will change after a restart. Restart the app now?"
   },
   "HelpSections": [
     {

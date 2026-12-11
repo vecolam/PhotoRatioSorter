@@ -169,8 +169,16 @@ function Show-SettingsDialog($Owner) {
         }
         $script:RatioTolerance = $tv
         $script:PrefixDecimalComma = $chkComma.Checked; Update-PrefixTooltip
+        $oldLang = $script:LanguageSetting
         if ($null -ne $cmbLang.SelectedItem) { $script:LanguageSetting = [string]$cmbLang.SelectedItem.Code }
         Save-Config; Update-AnomalyBanner; $dlg.DialogResult="OK"; $dlg.Close()
+        # All window texts are created once at start, so a new language needs a restart - done automatically on request
+        if ($script:LanguageSetting -ne $oldLang) {
+            if ((Show-AppMessage (Get-LocText "SettingsLangRestartAsk") (Get-LocText "SettingsTitle") "YesNo" "Question" $form) -eq "Yes") {
+                $script:RestartRequested = $true
+                $form.Close()
+            }
+        }
     })
     $dlg.Controls.AddRange(@($lblLang,$cmbLang,$lblLangNote,$lbl1,$txtLim,$chkNoLim,$lblHint,$lblTol,$txtTol,$lblTolExample,$chkComma,$btnCodecs,$bOk,$bCan))
     $dlg.AcceptButton=$bOk; $dlg.CancelButton=$bCan

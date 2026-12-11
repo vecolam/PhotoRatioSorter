@@ -419,12 +419,6 @@ function Refresh-FolderUI {
     try {
         $activeAllRule = $script:Rules | Where-Object { $_.Active -and (Test-IsAllRatiosRule $_) } | Select-Object -First 1
 
-        foreach ($dr in (Get-DefaultRules)) {
-            if (-not ($script:FolderPool | Where-Object { $_.Equals($dr.TargetFolder, [System.StringComparison]::OrdinalIgnoreCase) })) {
-                [void]$script:FolderPool.Add($dr.TargetFolder)
-            }
-        }
-
         $noSubMode = ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked)
         $usage = @{}
         if (-not $noSubMode) {
@@ -519,7 +513,7 @@ function Rebuild-RulesPanel {
             })
 
             $disp = "$(if($rule.IsCustom){'* '}else{''})$($rule.Name) ($(Format-RuleCondition $rule))"
-            $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=$disp; Location="28,$($y+4)"; Size="246,22"; ForeColor=$script:Theme.TextPrimary }
+            $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=$disp; Location="28,$($y+4)"; Size="246,22"; AutoEllipsis=$true; UseMnemonic=$false; ForeColor=$script:Theme.TextPrimary }
             if ($rule.IsCustom) { $lbl.ForeColor=$script:Theme.Accent; $lbl.Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold) }
             $toolTip.SetToolTip($lbl, $disp)
 
@@ -666,6 +660,7 @@ function Load-Config {
         if (Test-Path -LiteralPath $init -PathType Container) { Set-PathBoxDisplay $init $true }
     }
     Repair-ContextMenu; Update-PrefixTooltip
+    Update-DefaultRuleNames; Remove-UnusedDefaultFolders
     Update-TargetPathUI; Rebuild-RulesPanel; Update-ContextMenuButton; Update-UndoButton
     $script:ConfigLoaded = $true
 }

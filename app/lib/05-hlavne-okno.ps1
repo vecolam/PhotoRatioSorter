@@ -207,3 +207,4 @@ $lblStatus = New-Object System.Windows.Forms.Label -Property @{
 }
 
 $form.Controls.AddRange(@($btnReset,$btnSettings,$btnContext,$btnUndo,$btnAction,$btnHelp,$progressBar,$lblStatus))
+Disable-Mnemonics $form

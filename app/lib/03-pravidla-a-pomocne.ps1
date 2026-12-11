@@ -70,6 +70,40 @@ function Request-DelayedSaveConfig {
     $script:SaveDelayTimer.Start()
 }
 
+# Built-in rules: Id -> text keys of their name and default folder (used for language switching)
+$DefaultRuleKeys = @{
+    "1_1"      = @("Rule1x1Name", "Rule1x1Folder")
+    "Standard" = @("RuleUpTo16x9Name", "RuleUpTo16x9Folder")
+    "Panorama" = @("RulePanoramaName", "RulePanoramaFolder")
+    "All"      = @("RuleAllName", "RuleAllFolder")
+}
+function Get-AllLangValues([string]$Key) {
+    return @($script:AvailableLanguages.Values | ForEach-Object { [string]$_.Strings[$Key] } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+# A built-in rule whose name was never changed by the user gets the name in the current language.
+# Its folder is NOT renamed: it is a real folder on disk and photos would start going elsewhere.
+function Update-DefaultRuleNames {
+    foreach ($r in $script:Rules) {
+        if ($r.IsCustom -or -not $DefaultRuleKeys.ContainsKey([string]$r.Id)) { continue }
+        $nameKey = $DefaultRuleKeys[[string]$r.Id][0]
+        if ((Get-AllLangValues $nameKey) -contains $r.Name) { $r.Name = Get-LocText $nameKey }
+    }
+}
+
+# Older versions added the default folders of every language to the folder list on each refresh.
+# Default folder names that no rule uses are removed from the list (folders on disk are not touched).
+function Remove-UnusedDefaultFolders {
+    $defaults = @()
+    foreach ($k in $DefaultRuleKeys.Values) { $defaults += Get-AllLangValues $k[1] }
+    for ($i = $script:FolderPool.Count - 1; $i -ge 0; $i--) {
+        if ($script:FolderPool.Count -le 1) { break }
+        $fn = $script:FolderPool[$i]
+        $used = @($script:Rules | Where-Object { $_.TargetFolder -eq $fn }).Count -gt 0
+        if (-not $used -and ($defaults -contains $fn)) { $script:FolderPool.RemoveAt($i) }
+    }
+}
+
 foreach ($dr in (Get-DefaultRules)) {
     [void]$script:Rules.Add($dr)
     [void]$script:FolderPool.Add($dr.TargetFolder)
@@ -104,7 +138,16 @@ function Clear-ContainerTextSelection($Container) {
     }
 }
 
+# WinForms treats "&" in a label/button text as a keyboard shortcut marker and hides it ("Rules & folders" -> "Rules  folders")
+function Disable-Mnemonics($Container) {
+    foreach ($ctrl in $Container.Controls) {
+        if ($ctrl -is [System.Windows.Forms.Label] -or $ctrl -is [System.Windows.Forms.ButtonBase]) { $ctrl.UseMnemonic = $false }
+        if ($ctrl.HasChildren) { Disable-Mnemonics $ctrl }
+    }
+}
+
 function Clear-DialogTextSelection($FormControl, $FocusTarget) {
+    Disable-Mnemonics $FormControl
     if ($null -ne $FocusTarget) {
         $FormControl.ActiveControl = $FocusTarget
         $FocusTarget.Focus()

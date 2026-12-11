@@ -51,7 +51,7 @@
     "SettingsTitle": "Nastavenia aplikácie",
     "SettingsLangLabel": "Jazyk rozhrania:",
     "SettingsLangAuto": "Automaticky (podľa Windows)",
-    "SettingsLangRestartNote": "Poznámka: Zmena jazyka sa prejaví po reštarte aplikácie.",
+    "SettingsLangRestartNote": "Po zmene jazyka sa aplikácia ponúkne reštartovať.",
     "SettingsMaxGapLabel": "Max. kontrolovaný pomer pre diery:",
     "SettingsNoLimit": "Bez limitu (kontrolovať až po nekonečno)",
     "SettingsGapHint": "Nad túto hodnotu (predvolene 3, max. 100) sa prázdny priestor nehlási ako diera.",
@@ -329,7 +329,8 @@
     "SettingsPrefixComma": "Desatinná čiarka v predpone názvu (1,40_ namiesto 1.40_)",
     "UndoRestoreBackupLine": "      + vráti sa aj pôvodný prepísaný súbor: {0}",
     "UndoDoneBackups": "\r\nVrátených pôvodných (prepísaných) súborov: {0} ks",
-    "SumOverwrittenBackup": "Prepísaných súborov: {0} ks (pôvodné sú v skrytom priečinku zálohy – 'Späť' ich vráti, ďalšia akcia ich presunie do koša)"
+    "SumOverwrittenBackup": "Prepísaných súborov: {0} ks (pôvodné sú v skrytom priečinku zálohy – 'Späť' ich vráti, ďalšia akcia ich presunie do koša)",
+    "SettingsLangRestartAsk": "Jazyk sa zmení po reštarte. Reštartovať aplikáciu teraz?"
   },
   "HelpSections": [
     {

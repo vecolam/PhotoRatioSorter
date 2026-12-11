@@ -56,6 +56,7 @@ $IpcStatePath = Join-Path $env:TEMP "PhotoRatioSorter_state.json"
 $IpcReqPath   = Join-Path $env:TEMP "PhotoRatioSorter_req.txt"
 
 $script:QuitApp = $false
+$script:RestartRequested = $false
 $RegDirKey = "HKCU:\Software\Classes\Directory\shell\PhotoRatioSorter"
 $RegBgKey  = "HKCU:\Software\Classes\Directory\Background\shell\PhotoRatioSorter"
 
@@ -87,4 +88,6 @@ try {
     try { $form.Dispose() } catch {}
     try { Remove-Item -LiteralPath $IpcStatePath -Force -ErrorAction SilentlyContinue } catch {}
     try { if ($script:OwnsInstanceMutex) { $script:InstanceMutex.ReleaseMutex() }; $script:InstanceMutex.Dispose() } catch {}
+    # Language change: start again (after the single-instance lock is released)
+    if ($script:RestartRequested) { Start-Process wscript.exe -ArgumentList "`"$LauncherPath`"" }
 }
