@@ -8,7 +8,7 @@ Initialize-AppIcon
 Save-AppState $false
 
 $form = New-Object System.Windows.Forms.Form -Property @{
-    Text=(Get-LocText "AppTitle"); Size="1000,735"; StartPosition="CenterScreen"; FormBorderStyle="FixedSingle"; MaximizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+    Text="$(Get-LocText 'AppTitle')  v$AppVersion"; Size="1000,735"; StartPosition="CenterScreen"; FormBorderStyle="FixedSingle"; MaximizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
     BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
 }
 if ($null -ne $script:WindowIcon) { $form.Icon = $script:WindowIcon }

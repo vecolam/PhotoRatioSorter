@@ -168,7 +168,8 @@ function Show-AppMessage {
 
 if ($script:AvailableLanguages.Count -eq 0) {
     [void](Show-AppMessage "Language files are missing (app\lang\*.json). Please restore the 'app' folder next to the script." "Photo Ratio Sorter" "OK" "Error")
-    exit 1
+    # "exit" here would only leave this part file (it is dot-sourced) - the main script checks the flag
+    $script:QuitApp = $true; return
 }
 
 # Single instance: a named mutex is instant and reliable (no slow process scan)
@@ -194,5 +195,5 @@ if (-not $script:OwnsInstanceMutex) {
         }
         try { [System.IO.File]::WriteAllText($IpcReqPath, $cleanInit, (New-Object System.Text.UTF8Encoding $false)) } catch {}
     }
-    exit
+    $script:QuitApp = $true; return
 }

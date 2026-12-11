@@ -18,6 +18,9 @@ public static class Win32Dwm {
 "@
 }
 
+# Program version: raise it with every change given to users (shown in the window title)
+$AppVersion = "2.0.0"
+
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)
 $ScriptDir  = Split-Path -Parent $ScriptPath
@@ -52,6 +55,7 @@ foreach ($oldName in @("config.json", "last_action.json", "sorting_errors.log"))
 $IpcStatePath = Join-Path $env:TEMP "PhotoRatioSorter_state.json"
 $IpcReqPath   = Join-Path $env:TEMP "PhotoRatioSorter_req.txt"
 
+$script:QuitApp = $false
 $RegDirKey = "HKCU:\Software\Classes\Directory\shell\PhotoRatioSorter"
 $RegBgKey  = "HKCU:\Software\Classes\Directory\Background\shell\PhotoRatioSorter"
 
@@ -65,6 +69,7 @@ foreach ($part in @("01-jazyk.ps1", "02-vzhlad-a-spustenie.ps1", "03-pravidla-a-
         exit 1
     }
     . $partPath
+    if ($script:QuitApp) { exit }   # a part asked to quit (another window is already open, missing files)
 }
 
 try {
