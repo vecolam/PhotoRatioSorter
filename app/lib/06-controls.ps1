@@ -567,11 +567,19 @@ function Get-ContextMenuCommand([string]$Placeholder) {
     return "powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`" -InitialFolder `"$Placeholder`""
 }
 
+# Icon of the entry: taken from the launcher EXE when present. Explorer caches menu icons by path, so a new
+# path also makes it show a changed icon (the .ico path keeps showing an old cached picture).
+function Get-ContextMenuIcon {
+    if (Test-Path -LiteralPath $LauncherPath) { return "`"$LauncherPath`",0" }
+    return $IconPath
+}
+
 function Install-ContextMenu {
     $ctxLbl = Get-LocText "ContextMenuLabel"
     New-Item -Path $RegDirKey -Value $ctxLbl -Force | Out-Null; New-Item -Path "$RegDirKey\command" -Value (Get-ContextMenuCommand "%1") -Force | Out-Null
     New-Item -Path $RegBgKey  -Value $ctxLbl -Force | Out-Null; New-Item -Path "$RegBgKey\command" -Value (Get-ContextMenuCommand "%V") -Force | Out-Null
-    if (Test-Path -LiteralPath $IconPath) { Set-ItemProperty -Path $RegDirKey -Name "Icon" -Value $IconPath; Set-ItemProperty -Path $RegBgKey -Name "Icon" -Value $IconPath }
+    $ctxIcon = Get-ContextMenuIcon
+    if ((Test-Path -LiteralPath $LauncherPath) -or (Test-Path -LiteralPath $IconPath)) { Set-ItemProperty -Path $RegDirKey -Name "Icon" -Value $ctxIcon; Set-ItemProperty -Path $RegBgKey -Name "Icon" -Value $ctxIcon }
 }
 
 # If the right-click entry exists but points to an old location/command (app moved, older version), fix it silently
@@ -580,7 +588,7 @@ function Repair-ContextMenu {
     try {
         $curCmd  = (Get-Item -LiteralPath "$RegDirKey\command" -ErrorAction Stop).GetValue("")
         $curIcon = (Get-Item -LiteralPath $RegDirKey -ErrorAction Stop).GetValue("Icon")
-        if ($curCmd -ne (Get-ContextMenuCommand "%1") -or $curIcon -ne $IconPath) { Install-ContextMenu }
+        if ($curCmd -ne (Get-ContextMenuCommand "%1") -or $curIcon -ne (Get-ContextMenuIcon)) { Install-ContextMenu }
     } catch {
         try { Install-ContextMenu } catch { Write-ErrorLog "Context menu repair failed: $($_.Exception.Message)" }
     }
