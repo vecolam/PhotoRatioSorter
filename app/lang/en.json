@@ -174,7 +174,7 @@
     "TipExistingFolderNoRename": "Existing folder on disk cannot be renamed.",
     "TipRenamePlannedFolder": "Rename planned subfolder name",
     "ScanSpinnerTick": "{0} Scanning folder contents...",
-    "ScanDoneSummary": "Scan complete: {0} images found ({1} types). Uncheck unwanted types.",
+    "ScanDoneSummary": "Scan complete – images: {0}, file types: {1}. Uncheck the ones you do not want.",
     "ScanEmptyFlp": "No supported images found in the folder.",
     "ScanEmptyStatus": "Scan complete: 0 supported files.",
     "ScanInvalidPathFlp": "Select a valid working folder to view file types.",

@@ -175,7 +175,7 @@
     "TipExistingFolderNoRename": "Existujúci priečinok na disku nie je povolené premenovať.",
     "TipRenamePlannedFolder": "Premenovať plánovaný názov podpriečinka",
     "ScanSpinnerTick": "{0} Skenujem obsah priečinka...",
-    "ScanDoneSummary": "Skenovanie hotové: nájdených {0} obrázkov ({1} typov). Odškrtni nechcené.",
+    "ScanDoneSummary": "Skenovanie hotové – obrázkov: {0}, typov súborov: {1}. Nechcené odškrtni.",
     "ScanEmptyFlp": "V priečinku sa nenašli žiadne podporované obrázky.",
     "ScanEmptyStatus": "Skenovanie hotové: 0 podporovaných súborov.",
     "ScanInvalidPathFlp": "Vyber platný pracovný priečinok pre zobrazenie typov súborov.",
