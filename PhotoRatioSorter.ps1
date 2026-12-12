@@ -65,7 +65,7 @@ $RegBgKey  = "HKCU:\Software\Classes\Directory\Background\shell\PhotoRatioSorter
 # ==============================================================================
 # Program parts (app\lib\*.ps1) are loaded in order into this script's scope
 # ==============================================================================
-foreach ($part in @("01-jazyk.ps1", "02-vzhlad-a-spustenie.ps1", "03-pravidla-a-pomocne.ps1", "04-dialogy.ps1", "05-hlavne-okno.ps1", "06-ovladanie.ps1", "07-spat.ps1", "08-triedenie.ps1")) {
+foreach ($part in @("01-language.ps1", "02-theme-and-startup.ps1", "03-rules-and-helpers.ps1", "04-dialogs.ps1", "05-main-window.ps1", "06-controls.ps1", "07-undo.ps1", "08-sorting.ps1")) {
     $partPath = Join-Path $LibDir $part
     if (-not (Test-Path -LiteralPath $partPath)) {
         [System.Windows.Forms.MessageBox]::Show("Missing program file:`r`n$partPath`r`n`r`nPlease restore the 'app' folder next to PhotoRatioSorter.ps1.", "Photo Ratio Sorter", "OK", "Error") | Out-Null
