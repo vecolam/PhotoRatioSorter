@@ -332,6 +332,7 @@
     "SettingsLangRestartAsk": "The language will change after a restart. Restart the app now?",
     "DecimalSep": ".",
     "Photos1": "{0} photo",
+    "Photos1Obj": "{0} photo",
     "Photos2to4": "{0} photos",
     "Photos5": "{0} photos",
     "EtaLeft": "  ·  about {0} left",

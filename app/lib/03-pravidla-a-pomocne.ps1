@@ -401,8 +401,9 @@ function Format-Op([string]$Op) {
 }
 
 # Polish-like plural forms: 1 fotka / 2-4 fotky / 5+ fotiek (English: photo / photos)
-function Format-PhotoCount([int]$N) {
-    $key = if ($N -eq 1) { "Photos1" } elseif ($N -ge 2 -and $N -le 4) { "Photos2to4" } else { "Photos5" }
+# -Object: after a verb ("Presunúť 1 fotku" instead of "1 fotka")
+function Format-PhotoCount([int]$N, [switch]$Object) {
+    $key = if ($N -eq 1) { if ($Object) { "Photos1Obj" } else { "Photos1" } } elseif ($N -ge 2 -and $N -le 4) { "Photos2to4" } else { "Photos5" }
     return (Get-LocText $key $N)
 }
 

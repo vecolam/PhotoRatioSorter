@@ -333,6 +333,7 @@
     "SettingsLangRestartAsk": "Jazyk sa zmení po reštarte. Reštartovať aplikáciu teraz?",
     "DecimalSep": ",",
     "Photos1": "{0} fotka",
+    "Photos1Obj": "{0} fotku",
     "Photos2to4": "{0} fotky",
     "Photos5": "{0} fotiek",
     "EtaLeft": "  ·  zostáva asi {0}",

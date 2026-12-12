@@ -270,7 +270,7 @@ $btnAction.Add_Click({
 
         $modeActionText = if ($isRenameOnly) { Get-LocText "ModeExecRename" } elseif ($isMove) { Get-LocText "ModeExecMove" } else { Get-LocText "ModeExecCopy" }
         $actKey = if ($isRenameOnly) { "BtnDoRename" } elseif ($isMove) { "BtnDoMove" } else { "BtnDoCopy" }
-        $actText = Get-LocText $actKey (Format-PhotoCount $plan.Count)
+        $actText = Get-LocText $actKey (Format-PhotoCount $plan.Count -Object)
 
         # Summary as formatted text: a big question on top, "label: value" rows with the value in bold,
         # the breakdown per folder with bold counts and warnings in orange.

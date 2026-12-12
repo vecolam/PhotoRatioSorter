@@ -474,7 +474,7 @@ function Update-ActionButton {
         $tip = (Get-LocText "TipNothingToSort")
     } else {
         $key = if ($isRen) { "BtnDoRename" } elseif ($rdoMove.Checked) { "BtnDoMove" } else { "BtnDoCopy" }
-        $btnAction.Text = (Get-LocText $key (Format-PhotoCount $script:PlanCount)); $btnAction.Enabled = $true
+        $btnAction.Text = (Get-LocText $key (Format-PhotoCount $script:PlanCount -Object)); $btnAction.Enabled = $true
     }
     $toolTip.SetToolTip($btnAction, $tip)
 }
