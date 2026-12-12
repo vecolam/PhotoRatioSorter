@@ -173,8 +173,11 @@ $pnlCard2.Add_Resize({ Set-Card2FootWidths })
 # --- Bottom Bar ---
 $anchorBL = [System.Windows.Forms.AnchorStyles]"Bottom,Left"
 $anchorBR = [System.Windows.Forms.AnchorStyles]"Bottom,Right"
-$btnSettings = New-FlatButton (Get-LocText "BtnSettings") "15,590" "120,38"; $btnSettings.Anchor = $anchorBL
-$btnUndo = New-FlatButton (Get-LocText "BtnUndo") "142,590" "300,38"; $btnUndo.Anchor = $anchorBL; $btnUndo.Enabled = $false; $btnUndo.AutoEllipsis = $true
+# Settings = gear icon (Segoe MDL2 Assets, part of Windows 10/11), the name is in the tooltip
+$btnSettings = New-FlatButton ([string][char]0xE713) "15,590" "52,38"; $btnSettings.Anchor = $anchorBL
+$btnSettings.Font = New-Object System.Drawing.Font("Segoe MDL2 Assets", 13)
+$toolTip.SetToolTip($btnSettings, (Get-LocText "BtnSettings"))
+$btnUndo = New-FlatButton (Get-LocText "BtnUndo") "75,590" "367,38"; $btnUndo.Anchor = $anchorBL; $btnUndo.Enabled = $false; $btnUndo.AutoEllipsis = $true
 $toolTip.SetToolTip($btnUndo, (Get-LocText "TipUndo"))
 
 $btnAction = New-Object System.Windows.Forms.Button -Property @{

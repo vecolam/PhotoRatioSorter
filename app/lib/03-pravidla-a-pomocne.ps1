@@ -45,7 +45,7 @@ $script:SavePending = $false
 $script:SourcePathFull = ""
 $script:TargetPathFull = ""
 $script:UserPrefixRatioChecked = $true
-$script:PrefixDecimalComma = $true
+$script:PrefixDecimalComma = $false   # 1.60_ (dot) by default; 1,60_ is still recognized
 $script:StartAfterScan = $false
 
 # Background async scanning state
@@ -279,7 +279,7 @@ function New-DirectoryTracked([string]$Path, $CreatedList) {
 
 # True for files inside the hidden backup folder of overwritten files (never sorted again)
 function Test-InBackupDir([string]$DirPath) {
-    return ($DirPath.IndexOf("\$BackupDirName", [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    return ($DirPath.IndexOf("\$BackupDirPrefix", [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
 }
 
 # Sends a file to the Recycle Bin. Returns $false if it was not possible (the file stays where it is).
@@ -301,7 +301,7 @@ function Remove-EmptyBackupDirs([string]$FilePath) {
         try {
             if ([System.IO.Directory]::Exists($d) -and [System.IO.Directory]::GetFileSystemEntries($d).Count -eq 0) { [System.IO.Directory]::Delete($d) } else { break }
         } catch { break }
-        if ([System.IO.Path]::GetFileName($d) -eq $BackupDirName) { break }
+        if ([System.IO.Path]::GetFileName($d).StartsWith($BackupDirPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { break }
         $d = [System.IO.Path]::GetDirectoryName($d)
     }
 }

@@ -19,7 +19,7 @@ public static class Win32Dwm {
 }
 
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.1.1"
+$AppVersion = "2.1.2"
 
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)
@@ -40,7 +40,9 @@ $IconPath     = Join-Path $AppDir "PhotoRatioSorter.ico"
 $LauncherPath = Join-Path $ScriptDir "PhotoRatioSorter.vbs"
 
 # Hidden folder (inside the target folder) that keeps files replaced by "Overwrite" until Undo or the next run
-$BackupDirName = ".PhotoRatioSorter_prepisane"
+$BackupDirName = ".PhotoRatioSorter_overwritten"
+# Every backup folder starts with this (older versions used ".PhotoRatioSorter_prepisane" - still recognized)
+$BackupDirPrefix = ".PhotoRatioSorter_"
 
 if (-not [System.IO.Directory]::Exists($DataDir)) { [void][System.IO.Directory]::CreateDirectory($DataDir) }
 # One-time migration: older versions kept their files next to the script

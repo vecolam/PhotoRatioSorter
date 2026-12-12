@@ -57,7 +57,7 @@
     "SettingsGapHint": "Nad túto hodnotu (predvolene 3, max. 100) sa prázdny priestor nehlási ako diera.",
     "SettingsTolLabel": "Rezerva na hraniciach pravidiel:",
     "SettingsTolInvalid": "Zadaj platnú rezervu od 0 do 0.1 (napr. 0.005).",
-    "SettingsTolExample": "Príklad pri dlhšej strane 1000 px: rezerva {0} ≈ ±{1} px pri 16:9 (±{2} px pri 4:3, ±{3} px pri 1:1)",
+    "SettingsTolExample": "Pri 16:9 je to ±{0} px na kratšej strane pri fotke s dlhšou stranou 1000 px (±{1} px pri 6000 px). Platí pre všetky hranice.",
     "SettingsTolInvalidPreview": "Neplatná hodnota rezervy (zadaj 0 až 0.1, napr. 0.005)",
     "SettingsCodecsBtn": "Skontrolovať kodeky (HEIC / WebP / RAW)...",
     "BtnSave": "Uložiť",
@@ -142,7 +142,7 @@
     "LblTarget": "Cieľová cesta:",
     "ChkNoSubfolders": "Nevytvárať podpriečinky (priamo do cieľa)",
     "LblMode": "Režim:",
-    "RdoCopy": "Kopírovať (bezpečný test)",
+    "RdoCopy": "Kopírovať",
     "RdoMove": "Presunúť originály",
     "RdoRenameOnly": "Iba premenovať (bez triedenia)",
     "ChkPrefixRatio": "Pridať pomer pred názov ({0})",
@@ -369,56 +369,36 @@
   },
   "HelpSections": [
     {
-      "Title": "1. Pracovný a cieľový priečinok (3 režimy)",
+      "Title": "1. Priečinky",
       "Bullets": [
-        "Vyber pracovný priečinok s fotkami (alebo spusti aplikáciu pravým klikom na priečinok).",
-        "Priečinok môžeš aj pretiahnuť myšou z Prieskumníka do okna (na pole 'Cieľová cesta' = cieľ). Šípka v poli ukáže 10 naposledy použitých priečinkov.",
-        "Režim 1: 'V pracovnom priečinku' – vytvorí podpriečinky priamo v pracovnom priečinku.",
-        "Režim 2: 'V každom podpriečinku zvlášť' – roztriedi fotky v každom podpriečinku do vlastných kategórií priamo tam, kde ležia (vrátane voľných fotiek v koreni).",
-        "Režim 3: 'Vlastný cieľový priečinok' – triedi do iného priečinka na disku (vrátane voľby 'Nevytvárať podpriečinky').",
-        "Ochrana koreňa disku: pri ukladaní priamo do C:\\, D:\\ alebo G:\\ program nepovolí nahrať súbory do koreňa, ale ponúkne vytvoriť nový podpriečinok."
+        "Pracovný priečinok vyberieš tlačidlom, pretiahnutím z Prieskumníka alebo pravým klikom na priečinok vo Windows. Šípka v poli ukáže naposledy použité.",
+        "'V každom podpriečinku zvlášť' triedi fotky priamo tam, kde ležia.",
+        "Do koreňa disku (C:\\, D:\\…) appka nič neuloží, ponúkne vytvoriť podpriečinok."
       ]
     },
     {
-      "Title": "2. Pravidlá pomeru strán, rezerva a kontrola dier",
+      "Title": "2. Pravidlá",
       "Bullets": [
-        "Predvolene sú nastavené 3 pásma: 1x1 štvorec, Do 16:9 a Panoráma (nad 16:9).",
-        "Stĺpec 'Počet' ukazuje, koľko fotiek z pracovného priečinka pripadne na každé pravidlo. Pod tabuľkou je súčet a počet fotiek mimo pravidiel (tie ostanú na mieste). Rozmery sa zisťujú hneď po výbere priečinka.",
-        "Zelený text ukazuje, aký rozsah pomerov pravidlá pokrývajú. Hláška 'POZOR' sa zobrazí, ak je v pravidlách medzera alebo sa prekrývajú.",
-        "Rezerva na hraniciach (Nastavenia, predvolene 0.005): uzavreté hranice (>=, <=) zahrnú drobné odchýlky pri orezaní (±1–2 px), takže fotky okolo 16:9 ostanú pohromade v jednej kategórii.",
-        "Úprava pravidla (ikona ceruzky): zadaj pomer (16:9, 20x10) alebo číslo (1 až 100). Prázdne pole sa automaticky prispôsobí susednému pravidlu."
+        "Hranicu zadáš ako pomer (16:9, 20x10) alebo číslo. Prázdne pole sa prispôsobí susednému pravidlu.",
+        "Rezerva (Nastavenia) platí pre všetky hranice: fotka tesne vedľa hranice (napr. 16:9 orezané o 1 px) padne do pravidla s uzavretou hranicou (≥ alebo ≤).",
+        "'POZOR' upozorní na medzeru alebo prekrytie medzi pravidlami.",
+        "Viac pravidiel môže posielať fotky do jedného priečinka – zlúčené priečinky majú rovnakú farbu. Priečinok, ktorý už je na disku, sa premenovať nedá.",
+        "'Všetky rozmery' zozbiera všetky fotky do jedného priečinka, ostatné pravidlá sa vtedy uzamknú."
       ]
     },
     {
-      "Title": "3. Režim 'Všetky rozmery' (obidve bez limitu)",
+      "Title": "3. Pomer pred názvom",
       "Bullets": [
-        "Slúži na rýchle zozbieranie všetkých fotiek z podpriečinkov do jedného priečinka.",
-        "Pri zapnutí sa ostatné filtre uzamknú (proti slučke). Ak je vypnuté pridanie pomeru pred názov, rozmery sa nečítajú a kopíruje/presúva sa maximálnou rýchlosťou disku."
+        "Pomer sa pridá pred názov súboru (1.60_foto.jpg), takže sa fotky s rovnakým pomerom zoradia vedľa seba, napr. v Photoshope (Contact Sheet).",
+        "Už označenú fotku appka znova neoznačí – prečíta aj označenie s čiarkou (1,60_). Ak sa fotka medzitým orezala na iný pomer, ponúkne ho opraviť.",
+        "'Iba premenovať' pridá pomer bez presúvania."
       ]
     },
     {
-      "Title": "4. Prilepenie pomeru pred názov (1,60_) a režim 'Iba premenovať'",
+      "Title": "4. Späť",
       "Bullets": [
-        "Voľba 'Pridať pomer pred názov (1,60_)' je pri triedení predvolene zapnutá. Doplní pomer strán na 2 desatinné miesta s bodkou pred názov súboru, takže Photoshop (Contact Sheet II) zoskupí fotky s rovnakým pomerom vedľa seba.",
-        "Opakované spustenie: ak už fotka začína rovnakým pomerom (napr. 1,60_), prefix sa neduplikuje. Ak sa fotka medzitým orezala na iný pomer, zobrazí sa hromadná kontrola s možnosťou nahradiť starý pomer novým alebo ponechať pôvodný názov.",
-        "Režim 'Iba premenovať (bez triedenia)': nepreraďuje fotky do podpriečinkov, iba premenuje pôvodné súbory priamo v ich priečinku pridaním pomeru pred názov.",
-        "Desatinnú čiarku alebo bodku v predpone (1,60_ / 1.60_) zvolíš v Nastaveniach. Obe podoby appka rozpozná, takže už označené fotky znova nepremenuje."
-      ]
-    },
-    {
-      "Title": "5. Cieľové priečinky a zlúčené priečinky",
-      "Bullets": [
-        "Priečinok pravidla vyberieš v stĺpci 'Cieľový priečinok'. V tom istom zozname je aj 'Nový priečinok…', 'Premenovať…' a odstránenie nepoužívaných názvov.",
-        "Ak dve alebo viac pravidiel posiela fotky do toho istého priečinka, je to zlúčený priečinok: tieto pravidlá majú vľavo farebný pruh a názov priečinka v rovnakej farbe a pod tabuľkou je ich súpis aj s počtom fotiek. Každý zlúčený priečinok má inú farbu.",
-        "Priečinky, ktoré už na disku existujú, sa premenovať nedajú (fotky v nich by ostali pod starým názvom)."
-      ]
-    },
-    {
-      "Title": "6. Potvrdenie, Späť (Undo) a presun aplikácie",
-      "Bullets": [
-        "Hlavné tlačidlo ukazuje, čo sa stane (napr. 'Presunúť 249 fotiek'). Pred spustením sa zobrazí rozpis s potvrdením, počas behu sa tlačidlo zmení na 'ZASTAVIŤ' a v stavovom riadku vidno, koľko času zostáva.",
-        "Tlačidlo 'Späť' vráti poslednú akciu (zmaže nové kópie, vráti presunuté súbory alebo obnoví pôvodné názvy po premenovaní a zmaže nami vytvorené prázdne priečinky). Ak bol súbor medzitým upravený, bezpečne ho preskočí. Súbory nahradené voľbou 'Prepísať' sa odložia do skrytého priečinka '.PhotoRatioSorter_prepisane' vedľa nich: 'Späť' ich vráti, ďalšia akcia ich presunie do koša.",
-        "Pridanie do pravého kliku a obnovenie predvolených nastavení sú v Nastaveniach. Ak priečinok s aplikáciou presunieš inam, pravý klik sa pri ďalšom spustení opraví sám."
+        "'Späť' vráti poslednú akciu. Súbory, ktoré sa medzitým zmenili, preskočí.",
+        "Prepísané súbory sa odložia do skrytého priečinka '.PhotoRatioSorter_overwritten' vedľa nich: 'Späť' ich vráti, ďalšia akcia ich presunie do koša."
       ]
     }
   ]

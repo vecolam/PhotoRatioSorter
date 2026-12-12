@@ -56,7 +56,7 @@
     "SettingsGapHint": "Above this value (default 3, max. 100), empty range is not reported as a gap.",
     "SettingsTolLabel": "Boundary tolerance (margin):",
     "SettingsTolInvalid": "Enter a valid tolerance between 0 and 0.1 (e.g. 0.005).",
-    "SettingsTolExample": "Example at 1000 px long side: margin {0} ≈ ±{1} px at 16:9 (±{2} px at 4:3, ±{3} px at 1:1)",
+    "SettingsTolExample": "At 16:9 that is ±{0} px on the short side of a photo with a 1000 px long side (±{1} px at 6000 px). Applies to every bound.",
     "SettingsTolInvalidPreview": "Invalid tolerance value (enter 0 to 0.1, e.g. 0.005)",
     "SettingsCodecsBtn": "Check codecs (HEIC / WebP / RAW)...",
     "BtnSave": "Save",
@@ -141,7 +141,7 @@
     "LblTarget": "Target path:",
     "ChkNoSubfolders": "No subfolders (directly into target)",
     "LblMode": "Mode:",
-    "RdoCopy": "Copy (safe test)",
+    "RdoCopy": "Copy",
     "RdoMove": "Move originals",
     "RdoRenameOnly": "Rename only (no sorting)",
     "ChkPrefixRatio": "Prefix ratio to filename ({0})",
@@ -368,56 +368,36 @@
   },
   "HelpSections": [
     {
-      "Title": "1. Working and target folder (3 modes)",
+      "Title": "1. Folders",
       "Bullets": [
-        "Select a working folder with photos (or launch via right-click context menu on a folder).",
-        "You can also drag a folder from Explorer onto the window (onto 'Target path' = target). The arrow in the box lists the 10 most recent folders.",
-        "Mode 1: 'Inside working folder' – creates subfolders directly inside the working folder.",
-        "Mode 2: 'Inside each subfolder separately' – sorts photos inside every subfolder into local categories where they sit (including loose photos in root).",
-        "Mode 3: 'Custom target folder' – sorts into another folder on disk (with optional 'Do not create subfolders').",
-        "Drive root protection: saving directly to C:\\, D:\\ or G:\\ is blocked; the app offers to create a new subfolder instead."
+        "Pick the working folder with the button, by dragging it from Explorer, or by right-clicking a folder in Windows. The arrow in the box lists recent folders.",
+        "'Inside each subfolder separately' sorts photos right where they are.",
+        "Nothing is saved into a drive root (C:\\, D:\\…); the app offers to create a subfolder."
       ]
     },
     {
-      "Title": "2. Aspect ratio rules, tolerance & gap checking",
+      "Title": "2. Rules",
       "Bullets": [
-        "Default bands: 1x1 Square, Up to 16:9, and Panorama (above 16:9).",
-        "The 'Photos' column shows how many photos of the working folder fall under each rule. Below the table you see the total and the photos outside the rules (they stay where they are). Sizes are read right after the folder is chosen.",
-        "The green text shows which range of ratios the rules cover. A 'WARNING' appears when the rules have a gap or overlap.",
-        "Boundary tolerance (Settings, default 0.005): closed bounds (>=, <=) include small crop variations (±1–2 px) so near-16:9 photos stay grouped together instead of splitting.",
-        "Edit rule (pencil icon): enter a ratio (16:9, 20x10) or number (1 to 100). Leaving a bound empty auto-snaps it to the neighboring rule."
+        "Enter a bound as a ratio (16:9, 20x10) or a number. An empty bound snaps to the neighboring rule.",
+        "The tolerance (Settings) applies to every bound: a photo just next to a bound (e.g. 16:9 cropped by 1 px) goes to the rule with the closed bound (≥ or ≤).",
+        "'WARNING' points out a gap or overlap between rules.",
+        "Several rules can send photos to one folder – merged folders share a color. A folder that already exists on disk cannot be renamed.",
+        "'All ratios' collects every photo into one folder; the other rules are locked meanwhile."
       ]
     },
     {
-      "Title": "3. 'All ratios' mode (both no limit)",
+      "Title": "3. Ratio before the name",
       "Bullets": [
-        "Useful for collecting all photos from subfolders into a single target folder.",
-        "When enabled, other filters lock to prevent loops. If ratio prefixing is turned off, image dimensions are not read for maximum disk speed."
+        "The ratio is added before the file name (1.60_photo.jpg), so photos with the same ratio sort next to each other, e.g. in Photoshop (Contact Sheet).",
+        "An already marked photo is not marked again – a comma mark (1,60_) is recognized too. If the photo was cropped to another ratio since, the app offers to fix it.",
+        "'Rename only' adds the ratio without moving anything."
       ]
     },
     {
-      "Title": "4. Ratio prefix (1,60_) & 'Rename only' mode",
+      "Title": "4. Undo",
       "Bullets": [
-        "'Prefix ratio to filename (1,60_)' is enabled by default when sorting. It prepends the 2-decimal aspect ratio so tools like Photoshop Contact Sheet II group equal ratios together.",
-        "Re-running: if a file already starts with the same ratio (e.g. 1,60_), it is not duplicated. If the photo was cropped to a different ratio, a bulk review dialog lets you replace the old ratio or keep original names.",
-        "'Rename only (no sorting)' mode skips category folders and renames original files directly in place.",
-        "Decimal comma or dot in the prefix (1,60_ / 1.60_) is chosen in Settings. Both forms are recognized, so already prefixed photos are not renamed again."
-      ]
-    },
-    {
-      "Title": "5. Target folders and merged folders",
-      "Bullets": [
-        "Choose the folder of a rule in the 'Target subfolder' column. The same list has 'New folder…', 'Rename…' and removing unused names.",
-        "When two or more rules send photos into the same folder, it is a merged folder: those rules have a colored bar on the left and the folder name in the same color, and a list with the photo counts is shown below the table. Each merged folder has its own color.",
-        "Folders that already exist on disk cannot be renamed (photos in them would keep the old name)."
-      ]
-    },
-    {
-      "Title": "6. Confirmation, Undo & moving the app",
-      "Bullets": [
-        "The main button says what will happen (e.g. 'Move 249 photos'). Before the start a summary asks for confirmation; while running the button turns into 'STOP' and the status line shows the remaining time.",
-        "'Undo' reverts the last action (deletes new copies, moves files back, or restores original filenames after renaming, and removes newly created empty folders). Externally modified files are safely skipped. Files replaced by 'Overwrite' are kept in a hidden folder '.PhotoRatioSorter_prepisane' next to them: 'Undo' puts them back, the next action sends them to the Recycle Bin.",
-        "Adding the Explorer right-click entry and restoring defaults are in Settings. If you move the app folder, the right-click entry fixes itself on the next start."
+        "'Undo' reverts the last action. Files changed in the meantime are skipped.",
+        "Overwritten files are kept in a hidden '.PhotoRatioSorter_overwritten' folder next to them: 'Undo' restores them, the next action moves them to the Recycle Bin."
       ]
     }
   ]

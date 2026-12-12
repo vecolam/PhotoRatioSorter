@@ -315,7 +315,7 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
                 if ($sync.Stop) { return }
                 $ext = [System.IO.Path]::GetExtension($filePath).ToLowerInvariant()
                 if ($validExts -notcontains $ext) { continue }
-                if ($searchSub -and $filePath.IndexOf("\$backupName\", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
+                if ($searchSub -and $filePath.IndexOf("\$backupName", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
                 if ($searchSub -and $skips.Count -gt 0) {
                     $pDir = [System.IO.Path]::GetDirectoryName($filePath)
                     if ($eachSubMode) {
@@ -365,7 +365,7 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
         }
         $sync.Groups = @($groups.Values)
         $sync.Cache = $cache
-    }).AddArgument($src).AddArgument($incSub).AddArgument($skipPaths).AddArgument($SupportedExtensions).AddArgument($eachSub).AddArgument($BackupDirName).AddArgument($script:ScanSync).AddArgument($script:RatioCache.Clone()).AddArgument($StandardExtensions)
+    }).AddArgument($src).AddArgument($incSub).AddArgument($skipPaths).AddArgument($SupportedExtensions).AddArgument($eachSub).AddArgument($BackupDirPrefix).AddArgument($script:ScanSync).AddArgument($script:RatioCache.Clone()).AddArgument($StandardExtensions)
 
     $script:ScanAsyncResult = $script:ScanPowerShell.BeginInvoke()
     Update-ActionButton
@@ -602,7 +602,7 @@ function Reset-AllSettings {
     if ((Show-AppMessage (Get-LocText "ResetConfirmMsg") (Get-LocText "ResetConfirmTitle") "YesNo" "Question") -ne [System.Windows.Forms.DialogResult]::Yes) { return }
     $script:Rules.Clear(); $script:FolderPool.Clear(); $script:UncheckedExtensions.Clear()
     foreach ($dr in (Get-DefaultRules)) { [void]$script:Rules.Add($dr); [void]$script:FolderPool.Add($dr.TargetFolder) }
-    $script:MaxCheckedRatio = 3.0; $script:RatioTolerance = 0.005; $script:UserPrefixRatioChecked = $true; $script:PrefixDecimalComma = $true; $chkPrefixRatio.Checked = $true
+    $script:MaxCheckedRatio = 3.0; $script:RatioTolerance = 0.005; $script:UserPrefixRatioChecked = $true; $script:PrefixDecimalComma = $false; $chkPrefixRatio.Checked = $true
     Update-PrefixTooltip
     $rdoCopy.Checked=$true; $rdoDestWork.Checked=$true; $chkNoSubfolders.Checked=$false; $chkSubfolders.Checked=$false
     Update-TargetPathUI; Rebuild-RulesPanel; Invoke-ScanFolderTypes; Request-DelayedSaveConfig

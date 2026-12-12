@@ -131,11 +131,10 @@ function Show-SettingsDialog($Owner) {
         $cleanT = $txtTol.Text.Trim().Replace(',', '.')
         $tv = 0.0
         if ([double]::TryParse($cleanT, [System.Globalization.NumberStyles]::Float, $InvCulture, [ref]$tv) -and (-not [double]::IsNaN($tv)) -and (-not [double]::IsInfinity($tv)) -and $tv -ge 0.0 -and $tv -le 0.1) {
-            $px169 = (1000.0 * $tv / ($Ratio16x9 * $Ratio16x9)).ToString("0.1", $InvCulture)
-            $r43   = 4.0 / 3.0
-            $px43  = (1000.0 * $tv / ($r43 * $r43)).ToString("0.1", $InvCulture)
-            $px11  = (1000.0 * $tv).ToString("0.1", $InvCulture)
-            $lblTolExample.Text = (Get-LocText "SettingsTolExample" (Format-Num $tv) $px169 $px43 $px11)
+            # Short side change for a ratio change of tv: long * tv / ratio^2 (at 16:9 and long side 1000 / 6000 px)
+            $px1000 = Format-Decimal (1000.0 * $tv / ($Ratio16x9 * $Ratio16x9)) "0.0"
+            $px6000 = Format-Decimal (6000.0 * $tv / ($Ratio16x9 * $Ratio16x9)) "0.0"
+            $lblTolExample.Text = (Get-LocText "SettingsTolExample" $px1000 $px6000)
             $lblTolExample.ForeColor = $script:Theme.Accent
         } else {
             $lblTolExample.Text = (Get-LocText "SettingsTolInvalidPreview")
