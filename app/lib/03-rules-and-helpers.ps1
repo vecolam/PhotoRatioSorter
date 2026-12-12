@@ -202,32 +202,12 @@ function Save-AppState([bool]$Running) {
     } catch {}
 }
 
+# Window icon from app\PhotoRatioSorter.ico (made by tools\make-icon.ps1). Without the file the windows show no icon.
 function Initialize-AppIcon {
-    $bmp = New-Object System.Drawing.Bitmap(48, 48)
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.Clear([System.Drawing.Color]::Transparent)
-    $b1 = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(43, 108, 176))
-    $b2 = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(221, 107, 32))
-    $pw = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 2)
-    $bs = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 235, 130))
-    $bh = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 250, 240))
-    $g.FillRectangle($b1, 4, 10, 32, 22); $g.DrawRectangle($pw, 4, 10, 32, 22)
-    $g.FillRectangle($b2, 14, 16, 30, 24); $g.DrawRectangle($pw, 14, 16, 30, 24)
-    $g.FillEllipse($bs, 33, 20, 6, 6)
-    $pts = [System.Drawing.Point[]]@((New-Object System.Drawing.Point(16,38)),(New-Object System.Drawing.Point(24,26)),(New-Object System.Drawing.Point(31,34)),(New-Object System.Drawing.Point(36,29)),(New-Object System.Drawing.Point(42,38)))
-    $g.FillPolygon($bh, $pts)
-    $g.Dispose(); $b1.Dispose(); $b2.Dispose(); $pw.Dispose(); $bs.Dispose(); $bh.Dispose()
-    $script:WindowIcon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
-    if (-not (Test-Path -LiteralPath $IconPath)) { try {
-        $ms = New-Object System.IO.MemoryStream
-        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $png = $ms.ToArray(); $ms.Dispose()
-        $fs = [System.IO.File]::Open($IconPath, [System.IO.FileMode]::Create); $bw = New-Object System.IO.BinaryWriter($fs)
-        $bw.Write([uint16]0); $bw.Write([uint16]1); $bw.Write([uint16]1); $bw.Write([byte]48); $bw.Write([byte]48); $bw.Write([byte]0); $bw.Write([byte]0)
-        $bw.Write([uint16]1); $bw.Write([uint16]32); $bw.Write([uint32]$png.Length); $bw.Write([uint32]22); $bw.Write($png)
-        $bw.Close(); $fs.Dispose()
-    } catch {} }
-    $bmp.Dispose()
+    $script:WindowIcon = $null
+    if (Test-Path -LiteralPath $IconPath) {
+        try { $script:WindowIcon = New-Object System.Drawing.Icon($IconPath) } catch { Write-ErrorLog "Icon could not be loaded: $($_.Exception.Message)" }
+    }
 }
 
 # The error log keeps history across runs. Each run/undo sets a header that is written

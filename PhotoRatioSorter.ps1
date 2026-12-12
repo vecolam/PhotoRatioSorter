@@ -19,7 +19,7 @@ public static class Win32Dwm {
 }
 
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.1.2"
+$AppVersion = "2.2.0"
 
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)
@@ -37,7 +37,7 @@ $ConfigPath   = Join-Path $DataDir "config.json"
 $LogPath      = Join-Path $DataDir "sorting_errors.log"
 $UndoPath     = Join-Path $DataDir "last_action.json"
 $IconPath     = Join-Path $AppDir "PhotoRatioSorter.ico"
-$LauncherPath = Join-Path $ScriptDir "PhotoRatioSorter.vbs"
+$LauncherPath = Join-Path $ScriptDir "PhotoRatioSorter.exe"   # starts the app without a console window (tools\build-launcher.ps1)
 
 # Hidden folder (inside the target folder) that keeps files replaced by "Overwrite" until Undo or the next run
 $BackupDirName = ".PhotoRatioSorter_overwritten"
@@ -91,5 +91,8 @@ try {
     try { Remove-Item -LiteralPath $IpcStatePath -Force -ErrorAction SilentlyContinue } catch {}
     try { if ($script:OwnsInstanceMutex) { $script:InstanceMutex.ReleaseMutex() }; $script:InstanceMutex.Dispose() } catch {}
     # Language change: start again (after the single-instance lock is released)
-    if ($script:RestartRequested) { Start-Process wscript.exe -ArgumentList "`"$LauncherPath`"" }
+    if ($script:RestartRequested) {
+        if (Test-Path -LiteralPath $LauncherPath) { Start-Process -FilePath $LauncherPath }
+        else { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`"" }
+    }
 }

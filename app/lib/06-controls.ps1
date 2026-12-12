@@ -559,8 +559,13 @@ function Update-AnomalyBanner {
 # ==============================================================================
 function Test-ContextMenuInstalled { return ((Test-Path $RegDirKey) -or (Test-Path $RegBgKey)) }
 
-# Right-click entries start the app through the .vbs launcher (wscript), so no console window flashes
-function Get-ContextMenuCommand([string]$Placeholder) { return "wscript.exe `"$LauncherPath`" `"$Placeholder`"" }
+# Right-click entries start the app through PhotoRatioSorter.exe (no console window). Without the launcher
+# (e.g. source only, not built) PowerShell is started directly - works, but a console window flashes.
+# Older versions used a .vbs launcher; Repair-ContextMenu rewrites such entries on the next start.
+function Get-ContextMenuCommand([string]$Placeholder) {
+    if (Test-Path -LiteralPath $LauncherPath) { return "`"$LauncherPath`" `"$Placeholder`"" }
+    return "powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`" -InitialFolder `"$Placeholder`""
+}
 
 function Install-ContextMenu {
     $ctxLbl = Get-LocText "ContextMenuLabel"
