@@ -20,6 +20,8 @@ public static class Win32Dwm {
 
 # Program version: raise it with every change given to users (shown in the window title)
 $AppVersion = "2.2.0"
+$AppAuthor  = "vecolam"
+$AppReleasesUrl = "https://github.com/vecolam/PhotoRatioSorter/releases"
 
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)

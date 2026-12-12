@@ -664,7 +664,23 @@ function Show-HelpDialog($Owner) {
         Font=New-Object System.Drawing.Font("Segoe UI",9.5,[System.Drawing.FontStyle]::Bold)
     }
     $bOk.FlatAppearance.BorderSize = 0
-    $dlg.Controls.AddRange(@($rtb, $pnlBorder, $bOk))
+
+    # Author and a link to new versions (GitHub Releases), bottom left
+    $anchorBL = [System.Windows.Forms.AnchorStyles]"Bottom,Left"
+    $lblAbout = New-Object System.Windows.Forms.Label -Property @{
+        Text=(Get-LocText "HelpAbout" $AppVersion $AppAuthor); AutoSize=$true; Anchor=$anchorBL; ForeColor=$script:Theme.TextSecondary
+        Location=(New-Object System.Drawing.Point(15, ($dlg.ClientSize.Height - 52)))
+    }
+    $lnkReleases = New-Object System.Windows.Forms.LinkLabel -Property @{
+        Text=(Get-LocText "HelpReleasesLink"); AutoSize=$true; Anchor=$anchorBL; LinkBehavior="HoverUnderline"
+        Location=(New-Object System.Drawing.Point(15, ($dlg.ClientSize.Height - 31)))
+    }
+    $lnkReleases.LinkColor = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(147, 197, 253) } else { [System.Drawing.Color]::FromArgb(0, 85, 170) }
+    $lnkReleases.ActiveLinkColor = $lnkReleases.LinkColor
+    $toolTip.SetToolTip($lnkReleases, $AppReleasesUrl)
+    $lnkReleases.Tag = $AppReleasesUrl
+    $lnkReleases.Add_LinkClicked({ try { Start-Process ([string]$this.Tag) } catch {} })
+    $dlg.Controls.AddRange(@($rtb, $pnlBorder, $bOk, $lblAbout, $lnkReleases))
     $dlg.AcceptButton = $bOk; $dlg.CancelButton = $bOk
     # The formatted text goes in only once the window is shown: adding the box to the window applies the
     # window font to the whole text and would wipe out headings, bold and colors.

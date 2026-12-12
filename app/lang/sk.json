@@ -129,6 +129,8 @@
     "BtnOpenErrorLog": "Otvoriť log chýb",
     "BtnOK": "OK",
     "HelpTitle": "Rýchly návod - Triedič fotiek",
+    "HelpAbout": "Triedič fotiek {0} · autor: {1}",
+    "HelpReleasesLink": "Nové verzie na GitHube",
     "AppTitle": "Triedič fotiek podľa pomeru strán",
     "Card1Title": "1. Pracovný priečinok, režim cieľa a typy súborov",
     "LblSource": "Pracovný priečinok:",

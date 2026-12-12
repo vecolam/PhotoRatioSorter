@@ -128,6 +128,8 @@
     "BtnOpenErrorLog": "Open error log",
     "BtnOK": "OK",
     "HelpTitle": "Quick Guide - Photo Ratio Sorter",
+    "HelpAbout": "Photo Ratio Sorter {0} · author: {1}",
+    "HelpReleasesLink": "New versions on GitHub",
     "AppTitle": "Photo Ratio Sorter",
     "Card1Title": "1. Working folder, target mode & file types",
     "LblSource": "Working folder:",
