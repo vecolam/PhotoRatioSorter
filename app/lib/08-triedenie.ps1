@@ -269,54 +269,80 @@ $btnAction.Add_Click({
         }
 
         $modeActionText = if ($isRenameOnly) { Get-LocText "ModeExecRename" } elseif ($isMove) { Get-LocText "ModeExecMove" } else { Get-LocText "ModeExecCopy" }
-        $sbConfirm = New-Object System.Text.StringBuilder
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmIntro"))
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmModeLine" $modeActionText))
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmSourceLine" (Format-ShortPath $sourceDir 70)))
+        $actKey = if ($isRenameOnly) { "BtnDoRename" } elseif ($isMove) { "BtnDoMove" } else { "BtnDoCopy" }
+        $actText = Get-LocText $actKey (Format-PhotoCount $plan.Count)
+
+        # Summary as formatted text: a big question on top, "label: value" rows with the value in bold,
+        # the breakdown per folder with bold counts and warnings in orange.
+        $rtf = New-Object System.Text.StringBuilder
+        [void]$rtf.Append((Get-RtfHeader))
+        $rowRtf = {
+            param([string]$Line, [int]$Color = 5)
+            $l = ($Line -replace '[\r\n]+', ' ').Trim()
+            $ix = $l.IndexOf(':')
+            if ($ix -gt 0 -and $ix -lt ($l.Length - 1)) {
+                $lab = $l.Substring(0, $ix + 1); $val = $l.Substring($ix + 1).Trim()
+                return "\pard\li240\ri240\sa90\tx3400\f0\fs21\cf3 " + (ConvertTo-RtfText $lab) + "\tab\cf$Color\b " + (ConvertTo-RtfText $val) + "\b0\par"
+            }
+            return "\pard\li240\ri240\sa90\f0\fs21\cf$Color\b " + (ConvertTo-RtfText $l) + "\b0\par"
+        }
+        [void]$rtf.Append("\pard\li240\ri240\sb160\sa60\f1\fs34\cf1\b " + (ConvertTo-RtfText ($actText + "?")) + "\b0\par")
+        [void]$rtf.Append("\pard\li240\ri240\sa240\f0\fs19\cf3 " + (ConvertTo-RtfText ((Get-LocText "ConfirmIntro").Trim())) + "\par")
+        $modeColor = if ($isMove -or $isRenameOnly) { 4 } else { 5 }
+        [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmModeLine" $modeActionText) $modeColor))
+        [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmSourceLine" (Format-ShortPath $sourceDir 58))))
         if ($isRenameOnly) {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmTargetRename"))
+            [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmTargetRename")))
         } elseif ($eachSubMode) {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmTargetEachSub"))
+            [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmTargetEachSub")))
         } else {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmTargetLine" (Format-ShortPath $targetRoot 70)))
+            [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmTargetLine" (Format-ShortPath $targetRoot 58))))
         }
         if ($useRatioPrefix -and (-not $isRenameOnly)) {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmPrefixLine" (Format-RatioPrefix 1.6)))
+            [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmPrefixLine" (Format-RatioPrefix 1.6))))
         }
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmCountLine" $plan.Count))
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmBreakdown"))
+        [void]$rtf.Append((& $rowRtf (Get-LocText "ConfirmCountLine" $plan.Count)))
+
+        [void]$rtf.Append("\pard\li240\ri240\sb200\sa80\f1\fs23\cf2\b " + (ConvertTo-RtfText ((Get-LocText "ConfirmBreakdown").Trim().TrimEnd(':'))) + "\b0\par")
         foreach ($k in ($planByFolder.Keys | Sort-Object)) {
-            [void]$sbConfirm.AppendLine("  • $k : $($planByFolder[$k])")
+            [void]$rtf.Append("\pard\li600\ri240\sa40\tqr\tx3000\tx3300\f0\fs21\cf2\bullet\cf1  " + (ConvertTo-RtfText $k) + "\tab\cf5\b " + (ConvertTo-RtfText (Format-PhotoCount $planByFolder[$k])) + "\b0\par")
         }
-        if ($alreadyOkCnt -gt 0) {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmAlreadyOk" $alreadyOkCnt))
-        }
-        if ($gapPhotos.Count -gt 0) {
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmOutOfRules" $gapPhotos.Count))
-        }
+
+        $notes = New-Object System.Collections.Generic.List[string]
+        if ($alreadyOkCnt -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmAlreadyOk" $alreadyOkCnt) 1)) }
+        if ($gapPhotos.Count -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmOutOfRules" $gapPhotos.Count) 4)) }
         if ($dups.Count -gt 0) {
             $dupActText = switch ($dupAct) { "Skip" { Get-LocText "BtnDupSkip" } "Overwrite" { Get-LocText "BtnDupOverwrite" } default { Get-LocText "BtnDupRename" } }
-            [void]$sbConfirm.AppendLine((Get-LocText "ConfirmDuplicates" $dups.Count $dupActText))
+            [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmDuplicates" $dups.Count $dupActText) 4))
         }
-        [void]$sbConfirm.AppendLine((Get-LocText "ConfirmQuestion" $modeActionText))
+        if ($notes.Count -gt 0) {
+            [void]$rtf.Append("\pard\sa120\par")
+            foreach ($n in $notes) { [void]$rtf.Append($n) }
+        }
+        [void]$rtf.Append("}")
 
         $dlgConfirm = New-Object System.Windows.Forms.Form -Property @{
-            Text=(Get-LocText "ConfirmTitle"); Size="660,450"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+            Text=(Get-LocText "ConfirmTitle"); Size="760,560"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; ShowInTaskbar=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
             BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
         }
         Set-DialogDarkTitle $dlgConfirm
 
-        $txtConfirm = New-Object System.Windows.Forms.TextBox -Property @{
-            Location="15,15"; Size="615,335"; Multiline=$true; ReadOnly=$true; ScrollBars="Both"; WordWrap=$false; TabStop=$false
-            BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; Text=$sbConfirm.ToString()
+        $cw = $dlgConfirm.ClientSize.Width; $ch = $dlgConfirm.ClientSize.Height
+        $pnlConfBorder = New-Object System.Windows.Forms.Panel -Property @{ Location="14,14"; Size=(New-Object System.Drawing.Size(($cw - 28), ($ch - 86))); BackColor=$script:Theme.CardBorder }
+        $txtConfirm = New-Object System.Windows.Forms.RichTextBox -Property @{
+            Location="15,15"; Size=(New-Object System.Drawing.Size(($cw - 30), ($ch - 88))); ReadOnly=$true; TabStop=$false; BorderStyle="None"; DetectUrls=$false
+            BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
         }
-        $btnProceed = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnProceed"); Location="375,365"; Size="130,34"; FlatStyle="Flat"; DialogResult="OK"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
-        $btnProceed.FlatAppearance.BorderSize = 0
-        $btnCancelExec = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Location="515,365"; Size="115,34"; FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+        $bFont = New-Object System.Drawing.Font("Segoe UI",10,[System.Drawing.FontStyle]::Bold)
+        $btnCancelExec = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Size="130,40"; Location=(New-Object System.Drawing.Point(($cw - 145), ($ch - 56))); FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary; Font=New-Object System.Drawing.Font("Segoe UI",10) }
         $btnCancelExec.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-        $dlgConfirm.Controls.AddRange(@($txtConfirm, $btnProceed, $btnCancelExec))
+        $btnProceed = New-Object System.Windows.Forms.Button -Property @{ Text=$actText; Size="300,40"; Location=(New-Object System.Drawing.Point(($cw - 455), ($ch - 56))); FlatStyle="Flat"; DialogResult="OK"; AutoEllipsis=$true; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText; Font=$bFont }
+        $btnProceed.FlatAppearance.BorderSize = 0
+        $dlgConfirm.Controls.AddRange(@($txtConfirm, $pnlConfBorder, $btnProceed, $btnCancelExec))
         $dlgConfirm.AcceptButton = $btnProceed; $dlgConfirm.CancelButton = $btnCancelExec
-        $dlgConfirm.Add_Shown({ Clear-DialogTextSelection $dlgConfirm $btnProceed })
+        $confirmRtf = $rtf.ToString()
+        # Text set after showing (adding the box to the window would reset its formatting to the window font)
+        $dlgConfirm.Add_Shown({ $txtConfirm.Rtf = $confirmRtf; Clear-DialogTextSelection $dlgConfirm $btnProceed })
 
         $confirmRes = $dlgConfirm.ShowDialog($form)
         $dlgConfirm.Dispose()

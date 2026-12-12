@@ -50,7 +50,7 @@ function Get-CurrentTargetPath {
     return $script:TargetPathFull
 }
 
-function Set-PathBoxDisplay([string]$FullPath, [bool]$IsSource) {
+function Set-PathBoxDisplay([string]$FullPath, [bool]$IsSource, [bool]$StoreTarget = $true) {
     $clean = if ($null -eq $FullPath) { "" } else { $FullPath.Trim() }
     $script:IsFormattingPath = $true
     try {
@@ -59,7 +59,7 @@ function Set-PathBoxDisplay([string]$FullPath, [bool]$IsSource) {
             $txtSource.Text = if ($txtSource.Focused) { $clean } else { Format-ShortPath $clean 62 }
             $toolTip.SetToolTip($txtSource, $(if ($clean) { $clean } else { Get-LocText "TipSourceDrop" }))
         } else {
-            $script:TargetPathFull = $clean
+            if ($StoreTarget) { $script:TargetPathFull = $clean }
             $txtTarget.Text = if ($txtTarget.Focused) { $clean } else { Format-ShortPath $clean 62 }
             $toolTip.SetToolTip($txtTarget, $clean)
         }
@@ -646,7 +646,7 @@ function Update-TargetPathUI {
         } finally { $script:IsUpdatingUI = $false }
 
         if ($rdoDestWork.Checked) {
-            Set-PathBoxDisplay (Get-CurrentSourcePath) $false
+            Set-PathBoxDisplay (Get-CurrentSourcePath) $false $false
             $txtTarget.Enabled = $false
             $btnBrowseTarget.Enabled = $false
             $chkNoSubfolders.Checked = $false
@@ -654,7 +654,7 @@ function Update-TargetPathUI {
             $chkSubfolders.Enabled = (-not $script:IsRunning)
             $lblTarget.ForeColor = $script:Theme.TextSecondary
         } elseif ($rdoDestEachSub.Checked) {
-            Set-PathBoxDisplay (Get-LocText "TargetEachSubDisplay") $false
+            Set-PathBoxDisplay (Get-LocText "TargetEachSubDisplay") $false $false
             $txtTarget.Enabled = $false
             $btnBrowseTarget.Enabled = $false
             $chkNoSubfolders.Checked = $false
@@ -663,7 +663,10 @@ function Update-TargetPathUI {
             $chkSubfolders.Enabled = $false
             $lblTarget.ForeColor = $script:Theme.TextSecondary
         } else {
-            Set-PathBoxDisplay $script:TargetPathFull $false
+            # Own target folder: the last one chosen; without one (or an old saved display text) the working folder
+            $own = "$script:TargetPathFull".Trim()
+            if (-not $own -or $own.StartsWith("(") -or -not [IO.Path]::IsPathRooted($own)) { $own = Get-CurrentSourcePath }
+            Set-PathBoxDisplay $own $false
             $txtTarget.Enabled = (-not $script:IsRunning)
             $btnBrowseTarget.Enabled = (-not $script:IsRunning)
             $chkNoSubfolders.Enabled = (-not $script:IsRunning)
@@ -953,8 +956,8 @@ function Set-RunningUI([bool]$Running) {
         $btnAction.BackColor = $script:Theme.DangerBg
         $btnAction.ForeColor = $script:Theme.DangerText
     } else {
-        $btnAction.BackColor = $script:Theme.Accent
         $btnAction.ForeColor = $script:Theme.AccentText
+        $btnAction.BackColor = if ($btnAction.Enabled) { $script:Theme.Accent } else { $script:Theme.ButtonBg }
         Update-TargetPathUI
         Refresh-FolderUI
         Update-UndoButton

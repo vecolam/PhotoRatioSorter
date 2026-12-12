@@ -155,6 +155,46 @@ function Clear-DialogTextSelection($FormControl, $FocusTarget) {
     Clear-ContainerTextSelection $FormControl
 }
 
+# ==============================================================================
+# Formatted text (RTF) for the help and the confirmation dialog
+# ==============================================================================
+# Colors: cf1 normal text, cf2 headings, cf3 secondary text, cf4 warning, cf5 strong value
+function Get-RtfHeader {
+    $hdr  = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(147, 197, 253) } else { [System.Drawing.Color]::FromArgb(0, 85, 170) }
+    $warn = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(251, 146, 60) } else { [System.Drawing.Color]::FromArgb(194, 65, 12) }
+    $strong = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(250, 250, 250) } else { [System.Drawing.Color]::FromArgb(9, 9, 11) }
+    $tbl = ""
+    foreach ($c in @($script:Theme.TextPrimary, $hdr, $script:Theme.TextSecondary, $warn, $strong)) { $tbl += "\red$($c.R)\green$($c.G)\blue$($c.B);" }
+    return "{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Segoe UI;}{\f1\fnil Segoe UI Semibold;}}{\colortbl ;$tbl}\viewkind4\uc1"
+}
+
+# Escapes text for RTF; every character outside ASCII becomes \uN? (diacritics, arrows, bullets)
+function ConvertTo-RtfText([string]$Text) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Text.ToCharArray()) {
+        $code = [int]$ch
+        if ($ch -eq '\' -or $ch -eq '{' -or $ch -eq '}') { [void]$sb.Append('\').Append($ch) }
+        elseif ($code -eq 10) { [void]$sb.Append('\line ') }
+        elseif ($code -eq 13) { }
+        elseif ($code -eq 9) { [void]$sb.Append('\tab ') }
+        elseif ($code -eq 0x2022) { [void]$sb.Append('\bullet ') }   # the old RichTextBox draws only Central European characters via \u
+        elseif ($code -gt 127) { $n = if ($code -gt 32767) { $code - 65536 } else { $code }; [void]$sb.Append('\u').Append($n).Append('?') }
+        else { [void]$sb.Append($ch) }
+    }
+    return $sb.ToString()
+}
+
+# Like ConvertTo-RtfText, but names in 'single quotes' (buttons, options) are bold.
+# An apostrophe inside a word (don't, it's) is not a quote.
+function ConvertTo-RtfTextQuotedBold([string]$Text) {
+    $parts = [regex]::Split($Text, "(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])")
+    $out = ""
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+        if ($i % 2 -eq 1) { $out += "\b " + (ConvertTo-RtfText $parts[$i]) + "\b0 " } else { $out += (ConvertTo-RtfText $parts[$i]) }
+    }
+    return $out
+}
+
 function Save-AppState([bool]$Running) {
     try {
         $st = [ordered]@{ Pid = $PID; IsRunning = $Running } | ConvertTo-Json

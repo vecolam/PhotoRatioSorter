@@ -625,54 +625,50 @@ function Show-SummaryDialog($Owner, [string]$SummaryText, [int]$ErrorCount, [boo
 }
 
 function Show-HelpDialog($Owner) {
+    $wa = [System.Windows.Forms.Screen]::FromControl($Owner).WorkingArea
+    $h = [Math]::Min(760, $wa.Height - 40)
     $dlg = New-Object System.Windows.Forms.Form -Property @{
-        Text=(Get-LocText "HelpTitle"); Size="660,560"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+        Text=(Get-LocText "HelpTitle"); Size=(New-Object System.Drawing.Size(860, $h)); MinimumSize="600,400"; StartPosition="CenterParent"
+        FormBorderStyle="Sizable"; MaximizeBox=$true; MinimizeBox=$false; ShowInTaskbar=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
         BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
     }
     Set-DialogDarkTitle $dlg
 
     $rtb = New-Object System.Windows.Forms.RichTextBox -Property @{
-        Location="15,15"; Size="615,445"; ReadOnly=$true; TabStop=$false; BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; BorderStyle="FixedSingle"
+        Location="15,15"; Size=(New-Object System.Drawing.Size(($dlg.ClientSize.Width - 30), ($dlg.ClientSize.Height - 80)))
+        Anchor=[System.Windows.Forms.AnchorStyles]"Top,Bottom,Left,Right"; ReadOnly=$true; TabStop=$false
+        BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; BorderStyle="None"; DetectUrls=$false
+    }
+    $pnlBorder = New-Object System.Windows.Forms.Panel -Property @{
+        Location="14,14"; Size=(New-Object System.Drawing.Size(($rtb.Width + 2), ($rtb.Height + 2))); Anchor=$rtb.Anchor; BackColor=$script:Theme.CardBorder
     }
 
-    $hdrColor = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(147, 197, 253) } else { [System.Drawing.Color]::FromArgb(0, 85, 170) }
-    $txtColor = $script:Theme.TextPrimary
-
-    $addHeader = {
-        param([string]$title)
-        $rtb.SelectionFont = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
-        $rtb.SelectionColor = $hdrColor
-        $rtb.SelectionBullet = $false
-        $rtb.AppendText("$title`r`n")
-    }
-
-    $addBullet = {
-        param([string]$text)
-        $rtb.SelectionFont = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Regular)
-        $rtb.SelectionColor = $txtColor
-        $rtb.SelectionBullet = $true
-        $rtb.AppendText("$text`r`n")
-    }
-
-    $addSpace = {
-        $rtb.SelectionBullet = $false
-        $rtb.AppendText("`r`n")
-    }
-
+    # Headings 13 pt bold in color, text 10.5 pt with a hanging bullet; names in 'quotes' bold
+    $rtf = New-Object System.Text.StringBuilder
+    [void]$rtf.Append((Get-RtfHeader))
+    [void]$rtf.Append("\pard\li240\ri240\sb120\sa0\f0\fs21\cf1 ")
     for ($sIdx = 0; $sIdx -lt $script:LocHelp.Count; $sIdx++) {
         $sec = $script:LocHelp[$sIdx]
-        & $addHeader $sec.Title
-        foreach ($b in $sec.Bullets) { & $addBullet $b }
-        if ($sIdx -lt ($script:LocHelp.Count - 1)) { & $addSpace }
+        $sb = if ($sIdx -eq 0) { 120 } else { 360 }
+        [void]$rtf.Append("\pard\li240\ri240\sb$sb\sa120\keepn\f1\fs26\cf2\b " + (ConvertTo-RtfText $sec.Title) + "\b0\par")
+        foreach ($b in $sec.Bullets) {
+            [void]$rtf.Append("\pard\li600\fi-300\ri240\sb0\sa100\tx600\f0\fs21\cf2\bullet\cf1\tab " + (ConvertTo-RtfTextQuotedBold $b) + "\par")
+        }
     }
+    [void]$rtf.Append("}")
+    $helpRtf = $rtf.ToString()
 
     $bOk = New-Object System.Windows.Forms.Button -Property @{
-        Text=(Get-LocText "BtnClose"); Location="510,470"; Size="120,34"; DialogResult="OK"; FlatStyle="Flat"
-        BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText
+        Text=(Get-LocText "BtnClose"); Size="130,36"; DialogResult="OK"; FlatStyle="Flat"
+        Location=(New-Object System.Drawing.Point(($dlg.ClientSize.Width - 145), ($dlg.ClientSize.Height - 50)))
+        Anchor=[System.Windows.Forms.AnchorStyles]"Bottom,Right"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText
+        Font=New-Object System.Drawing.Font("Segoe UI",9.5,[System.Drawing.FontStyle]::Bold)
     }
     $bOk.FlatAppearance.BorderSize = 0
-    $dlg.Controls.AddRange(@($rtb, $bOk))
+    $dlg.Controls.AddRange(@($rtb, $pnlBorder, $bOk))
     $dlg.AcceptButton = $bOk; $dlg.CancelButton = $bOk
-    $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $bOk })
+    # The formatted text goes in only once the window is shown: adding the box to the window applies the
+    # window font to the whole text and would wipe out headings, bold and colors.
+    $dlg.Add_Shown({ $rtb.Rtf = $helpRtf; Clear-DialogTextSelection $dlg $bOk; $rtb.SelectionStart = 0; $rtb.ScrollToCaret() })
     [void]$dlg.ShowDialog($Owner); $dlg.Dispose()
 }

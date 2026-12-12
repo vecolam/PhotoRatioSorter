@@ -183,6 +183,14 @@ $btnAction = New-Object System.Windows.Forms.Button -Property @{
     BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText
 }
 $btnAction.FlatAppearance.BorderSize = 0
+# Inactive = light gray with a border (dark gray text on the dark accent color was unreadable)
+$btnAction.Add_EnabledChanged({
+    if ($this.Enabled) {
+        $this.BackColor = $script:Theme.Accent; $this.ForeColor = $script:Theme.AccentText; $this.FlatAppearance.BorderSize = 0
+    } else {
+        $this.BackColor = $script:Theme.ButtonBg; $this.FlatAppearance.BorderColor = $script:Theme.ButtonBorder; $this.FlatAppearance.BorderSize = 1
+    }
+})
 
 $btnHelp = New-FlatButton "?" "918,590" "52,38"; $btnHelp.Anchor = $anchorBR
 $btnHelp.Font = New-Object System.Drawing.Font("Segoe UI",11,[System.Drawing.FontStyle]::Bold)
