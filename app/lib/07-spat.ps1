@@ -151,7 +151,7 @@ $btnUndo.Add_Click({
     try { Remove-Item -LiteralPath $script:UndoPath -Force }
     catch { $undoErrs++; Write-ErrorLog "Failed to remove '$($script:UndoPath)': $($_.Exception.Message)" }
 
-    Update-UndoButton; Refresh-FolderUI; Invoke-ScanFolderTypes
+    Update-UndoButton; Refresh-FolderUI; Invoke-ScanFolderTypes -Quiet
 
     $uMsg = (Get-LocText "UndoDoneHeader")
     $uMsg += if ($isUndoRename) { Get-LocText "UndoDoneRenamed" $restored }
@@ -177,6 +177,8 @@ $form.Add_FormClosing({
 })
 
 $form.Add_Shown({
-    Clear-DialogTextSelection $form $btnAction
+    Disable-Mnemonics $form
     Invoke-ScanFolderTypes
+    # No control starts focused (the folder box would show its full path with the text selected)
+    $form.ActiveControl = $null
 })

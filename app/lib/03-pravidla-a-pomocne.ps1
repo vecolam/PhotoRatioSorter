@@ -338,6 +338,52 @@ function Parse-AspectRatioInput([string]$Text) {
 }
 
 function Format-Num([double]$V) { return $V.ToString("0.####", $InvCulture) }
+
+# Ratio for people: well-known ratios by name (16:9, 4:3...), other values as a number with the
+# decimal separator of the app language (1,06). Format-Num stays for values put into edit boxes.
+$script:KnownRatios = @(
+    @{ V=1.0; T="1:1" }, @{ V=1.25; T="5:4" }, @{ V=(4.0/3.0); T="4:3" }, @{ V=1.5; T="3:2" },
+    @{ V=(16.0/9.0); T="16:9" }, @{ V=2.0; T="2:1" }, @{ V=(20.0/9.0); T="20:9" }, @{ V=(21.0/9.0); T="21:9" }, @{ V=3.0; T="3:1" }
+)
+function Format-Decimal([double]$V, [string]$Pattern = "0.####") {
+    $s = $V.ToString($Pattern, $InvCulture)
+    $sep = Get-LocText "DecimalSep"
+    if ($sep -eq ",") { $s = $s.Replace('.', ',') }
+    return $s
+}
+function Format-Ratio([double]$V) {
+    if ($V -ge 999.0) { return "∞" }
+    foreach ($k in $script:KnownRatios) { if ([Math]::Abs($V - $k.V) -le 0.0006) { return $k.T } }
+    return (Format-Decimal $V "0.0###")
+}
+function Format-Op([string]$Op) {
+    switch ($Op) { ">=" { return "≥" } "<=" { return "≤" } default { return $Op } }
+}
+
+# Polish-like plural forms: 1 fotka / 2-4 fotky / 5+ fotiek (English: photo / photos)
+function Format-PhotoCount([int]$N) {
+    $key = if ($N -eq 1) { "Photos1" } elseif ($N -ge 2 -and $N -le 4) { "Photos2to4" } else { "Photos5" }
+    return (Get-LocText $key $N)
+}
+
+# Remaining time while sorting: "about 1 min 05 s" (empty until there is enough data for an estimate)
+function Format-Eta($Stopwatch, [int]$Done, [int]$Total) {
+    if ($Done -lt 3 -or $Stopwatch.Elapsed.TotalSeconds -lt 2 -or $Done -ge $Total) { return "" }
+    $left = [int]([Math]::Ceiling($Stopwatch.Elapsed.TotalSeconds / $Done * ($Total - $Done)))
+    $t = if ($left -lt 60) { "$left s" } else { "{0} min {1:00} s" -f [int][Math]::Floor($left / 60), ($left % 60) }
+    return (Get-LocText "EtaLeft" $t)
+}
+
+# Image sizes read during the folder scan are kept for the whole session (path + size + time
+# must match), so the sorting itself and repeated scans do not read the same files again.
+$script:RatioCache = @{}
+function Get-DimsCached([System.IO.FileInfo]$File) {
+    $c = $script:RatioCache[$File.FullName]
+    if ($null -ne $c -and $c.Len -eq $File.Length -and $c.Ticks -eq $File.LastWriteTimeUtc.Ticks -and $c.W -gt 0) { return @($c.W, $c.H) }
+    $dims = Get-ImageDimensions $File.FullName $File.Extension.ToLowerInvariant()
+    $script:RatioCache[$File.FullName] = [PSCustomObject]@{ Len=$File.Length; Ticks=$File.LastWriteTimeUtc.Ticks; W=$dims[0]; H=$dims[1] }
+    return $dims
+}
 # Ratio prefix in file names: "1,40_name.jpg" (decimal comma, default) or "1.40_name.jpg" (setting PrefixDecimalComma)
 function Format-RatioPrefix([double]$Ratio) {
     $s = $Ratio.ToString("0.00", $InvCulture)
@@ -361,11 +407,11 @@ function Clone-Rule($R) {
 function Test-IsAllRatiosRule($Rule) { return ($Rule.Op1 -eq "none" -and $Rule.Op2 -eq "none") }
 
 function Format-RuleCondition($Rule) {
-    if ($Rule.Op1 -eq "=") { return "= $(Format-Num $Rule.Val1)" }
+    if ($Rule.Op1 -eq "=") { return "= $(Format-Ratio $Rule.Val1)" }
     if (Test-IsAllRatiosRule $Rule) { return (Get-LocText "CondAllRatios") }
     $p = @()
-    if ($Rule.Op1 -ne "none") { $p += "$($Rule.Op1) $(Format-Num $Rule.Val1)" }
-    if ($Rule.Op2 -ne "none") { $p += "$($Rule.Op2) $(Format-Num $Rule.Val2)" }
+    if ($Rule.Op1 -ne "none") { $p += "$(Format-Op $Rule.Op1) $(Format-Ratio $Rule.Val1)" }
+    if ($Rule.Op2 -ne "none") { $p += "$(Format-Op $Rule.Op2) $(Format-Ratio $Rule.Val2)" }
     return ($p -join " $(Get-LocText 'CondAnd') ")
 }
 
@@ -438,7 +484,7 @@ function Get-RangeAnomalies($RuleList) {
     $gapLimit = if ($script:MaxCheckedRatio -ge 999.0) { 999.0 } else { $script:MaxCheckedRatio }
 
     if ($ratioRules.Count -eq 0) {
-        $gTxt = if ($gapLimit -ge 999.0) { Get-LocText "NoGapDefinedRule" } else { ">= 1 $(Get-LocText 'CondAnd') <= $(Format-Num $gapLimit)" }
+        $gTxt = if ($gapLimit -ge 999.0) { Get-LocText "NoGapDefinedRule" } else { "≥ 1:1 $(Get-LocText 'CondAnd') ≤ $(Format-Ratio $gapLimit)" }
         $gaps.Add([PSCustomObject]@{ Text=$gTxt; Min=1.0; Max=$gapLimit; IsPoint=$false })
         return [PSCustomObject]@{ Gaps=$gaps; Overlaps=$overlaps; HasAnomalies=$true }
     }
@@ -475,12 +521,12 @@ function Get-RangeAnomalies($RuleList) {
         if ($run.Count -eq 0) { return }
         $first = $run[0]; $last = $run[$run.Count - 1]
         if ($run.Count -eq 1 -and $first.IsPoint) {
-            $targetList.Add([PSCustomObject]@{ Text="= $(Format-Num $first.A)"; Min=$first.A; Max=$first.A; IsPoint=$true; Rules=$first.Rules })
+            $targetList.Add([PSCustomObject]@{ Text="= $(Format-Ratio $first.A)"; Min=$first.A; Max=$first.A; IsPoint=$true; Rules=$first.Rules })
         } else {
             $lOp = if ($first.IsPoint) { ">=" } else { ">" }
             $rOp = if ($last.B -ge 999.0) { "none" } elseif ($last.IsPoint) { "<=" } else { "<" }
-            $txt = "$lOp $(Format-Num $first.A)"
-            if ($rOp -ne "none") { $txt += " $(Get-LocText 'CondAnd') $rOp $(Format-Num $last.B)" }
+            $txt = "$(Format-Op $lOp) $(Format-Ratio $first.A)"
+            if ($rOp -ne "none") { $txt += " $(Get-LocText 'CondAnd') $(Format-Op $rOp) $(Format-Ratio $last.B)" }
             if (-not $isGap -and $first.Rules.Count -gt 0) { $txt += " [" + (($first.Rules | ForEach-Object { $_.Name }) -join " + ") + "]" }
             $targetList.Add([PSCustomObject]@{ Text=$txt; Min=$first.A; Max=$last.B; IsPoint=$false; Rules=$first.Rules })
         }
@@ -530,7 +576,7 @@ function Try-AutoHealRules($BaseRules, $CandRule, $ReplaceRule = $null) {
             if ($extL -and $extR) {
                 $sp = Clone-Rule $o; $sp.Id="split_"+[guid]::NewGuid().ToString("N").Substring(0,6); $sp.Name="$($o.Name) (2)"
                 $sp.Op1=">"; $sp.Val1=$v; $sp.Expr1=$candCopy.Expr1; $o.Op2="<"; $o.Val2=$v; $o.Expr2=$candCopy.Expr1
-                [void]$copy.Add($sp); [void]$changes.Add((Get-LocText "HealSplit" $o.Name (Format-Num $v)))
+                [void]$copy.Add($sp); [void]$changes.Add((Get-LocText "HealSplit" $o.Name (Format-Ratio $v)))
             } elseif ($extL) { $o.Op2="<"; $o.Val2=$v; $o.Expr2=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
             elseif ($extR)   { $o.Op1=">"; $o.Val1=$v; $o.Expr1=$candCopy.Expr1; [void]$changes.Add((Get-LocText "HealAdjusted" $o.Name (Format-RuleCondition $o))) }
             else { return $null }

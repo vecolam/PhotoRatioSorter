@@ -115,6 +115,7 @@ $btnAction.Add_Click({
         if ($imageFiles.Count -eq 0) { [void](Show-AppMessage (Get-LocText "ErrNoFilesForTypes") (Get-LocText "DoneTitle") "OK" "Information"); return }
 
         $progressBar.Maximum = $imageFiles.Count; $progressBar.Value = 0
+        $swAnalyze = [System.Diagnostics.Stopwatch]::StartNew()
         $rawPlan = New-Object System.Collections.Generic.List[object]
         $changedPrefixItems = New-Object System.Collections.Generic.List[object]
         $gapPhotos = New-Object System.Collections.Generic.List[object]
@@ -131,9 +132,9 @@ $btnAction.Add_Click({
                 $lblStatus.Text = (Get-LocText "StatusPreparing" ($idx+1) $imageFiles.Count $file.Name)
                 $chosen = $activeRules[0]
             } else {
-                $lblStatus.Text = (Get-LocText "StatusAnalyzing" ($idx+1) $imageFiles.Count $file.Name)
+                $lblStatus.Text = (Get-LocText "StatusAnalyzing" ($idx+1) $imageFiles.Count $file.Name) + (Format-Eta $swAnalyze $idx $imageFiles.Count)
                 try {
-                    $dims = Get-ImageDimensions $file.FullName $file.Extension.ToLowerInvariant()
+                    $dims = Get-DimsCached $file
                     $w = $dims[0]; $h = $dims[1]
                 } catch { $errCnt++; Write-ErrorLog "Read error '$($file.FullName)': $($_.Exception.Message)"; continue }
 
@@ -360,12 +361,13 @@ $btnAction.Add_Click({
         $counts = @{}; $procCnt = 0; $skipDup = 0; $renDup = 0; $overwrittenCnt = 0
         $isMoveOrRename = ($isMove -or $isRenameOnly)
         $progVerb = if ($isRenameOnly) { Get-LocText "ProgRenaming" } elseif ($isMove) { Get-LocText "ProgMoving" } else { Get-LocText "ProgCopying" }
+        $swExec = [System.Diagnostics.Stopwatch]::StartNew()
 
         for ($idx = 0; $idx -lt $plan.Count; $idx++) {
             [System.Windows.Forms.Application]::DoEvents()
             if ($script:CancelRequested) { break }
             $it = $plan[$idx]
-            $lblStatus.Text = "$progVerb ($($idx+1) / $($plan.Count)): $($it.SourceFile.Name)"
+            $lblStatus.Text = "$progVerb ($($idx+1) / $($plan.Count))$(Format-Eta $swExec $idx $plan.Count): $($it.SourceFile.Name)"
             $progressBar.Value = $idx + 1
 
             $finalDest = $it.DestPath
@@ -456,11 +458,11 @@ $btnAction.Add_Click({
         $hasRunAnom = ($gapPhotos.Count -gt 0 -or $overlapPhotos.Count -gt 0)
         if ($gapPhotos.Count -gt 0) {
             [void]$sb.AppendLine((Get-LocText "SumOutOfRulesHdr" $gapPhotos.Count))
-            foreach ($gp in $gapPhotos) { [void]$sb.AppendLine((Get-LocText "SumOutOfRulesItem" $gp.Name $gp.Dim (Format-Num $gp.Ratio))) }
+            foreach ($gp in $gapPhotos) { [void]$sb.AppendLine((Get-LocText "SumOutOfRulesItem" $gp.Name $gp.Dim (Format-Decimal $gp.Ratio "0.00"))) }
         }
         if ($overlapPhotos.Count -gt 0) {
             [void]$sb.AppendLine((Get-LocText "SumOverlapsHdr" $overlapPhotos.Count))
-            foreach ($op in $overlapPhotos) { [void]$sb.AppendLine((Get-LocText "SumOverlapsItem" $op.Name $op.Dim (Format-Num $op.Ratio) $op.Rules $op.DestFolder)) }
+            foreach ($op in $overlapPhotos) { [void]$sb.AppendLine((Get-LocText "SumOverlapsItem" $op.Name $op.Dim (Format-Decimal $op.Ratio "0.00") $op.Rules $op.DestFolder)) }
         }
         if ($undoSaved) { [void]$sb.AppendLine((Get-LocText "SumUndoSaved")) }
         if ($errCnt -gt 0) { [void]$sb.AppendLine((Get-LocText "SumErrorsLogged" $errCnt)) }
@@ -468,5 +470,9 @@ $btnAction.Add_Click({
         $lblStatus.Text = (Get-LocText "StatusFinal" $procCnt $gapPhotos.Count $overlapPhotos.Count $errCnt)
         $sumTitle = if ($isRenameOnly -and $errCnt -eq 0) { Get-LocText "SumTitleRenameOk" } else { "" }
         Show-SummaryDialog $form $sb.ToString() $errCnt $hasRunAnom $sumTitle
-    } finally { Set-RunningUI $false }
+    } finally {
+        Set-RunningUI $false
+        # Files moved: count again (quietly, the result stays in the status line)
+        Invoke-ScanFolderTypes -Quiet
+    }
 })

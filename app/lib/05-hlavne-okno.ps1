@@ -2,13 +2,15 @@
 # Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
 
 # ==============================================================================
-# Main GUI (Windows 11 Fluent Cards + Independent RadioButton Groups)
+# Main GUI (Windows 11 Fluent Cards). The window can be resized: section 1 stretches in width,
+# the rules table takes all the remaining height.
 # ==============================================================================
 Initialize-AppIcon
 Save-AppState $false
 
 $form = New-Object System.Windows.Forms.Form -Property @{
-    Text="$(Get-LocText 'AppTitle')  v$AppVersion"; Size="1000,735"; StartPosition="CenterScreen"; FormBorderStyle="FixedSingle"; MaximizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+    Text="$(Get-LocText 'AppTitle')  v$AppVersion"; Size="1000,735"; MinimumSize="1000,650"; StartPosition="CenterScreen"
+    FormBorderStyle="Sizable"; MaximizeBox=$true; Font=New-Object System.Drawing.Font("Segoe UI",9)
     BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
 }
 if ($null -ne $script:WindowIcon) { $form.Icon = $script:WindowIcon }
@@ -17,102 +19,124 @@ $toolTip = New-Object System.Windows.Forms.ToolTip
 
 Set-DialogDarkTitle $form
 
-# --- Card 1 ---
-$pnlCard1 = New-Object System.Windows.Forms.Panel -Property @{ Location="15,8"; Size="955,216"; BackColor=$script:Theme.CardBg }
-$pnlCard1.Add_Paint({
+function New-FlatButton([string]$Text, [string]$Loc, [string]$Size) {
+    $b = New-Object System.Windows.Forms.Button -Property @{ Text=$Text; Location=$Loc; Size=$Size; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $b.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    return $b
+}
+$cardPaint = {
     param($s, $e)
     $pen = New-Object System.Drawing.Pen($script:Theme.CardBorder, 1)
     $e.Graphics.DrawRectangle($pen, 0, 0, ($s.Width - 1), ($s.Height - 1))
     $pen.Dispose()
-})
+}
+$anchorLR  = [System.Windows.Forms.AnchorStyles]"Top,Left,Right"
+$anchorTR  = [System.Windows.Forms.AnchorStyles]"Top,Right"
+
+# --- Card 1: folders, target mode, operation, file types ---
+$pnlCard1 = New-Object System.Windows.Forms.Panel -Property @{ Location="15,8"; Size="955,186"; BackColor=$script:Theme.CardBg; Anchor=$anchorLR }
+$pnlCard1.Add_Paint($cardPaint)
+$pnlCard1.Add_Resize({ $this.Invalidate() })
 
 $lblTitle1 = New-Object System.Windows.Forms.Label -Property @{
     Text=(Get-LocText "Card1Title"); Location="15,8"; Size="600,20"
     Font=New-Object System.Drawing.Font("Segoe UI",9.5,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextPrimary
 }
 
-$lblSource = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblSource"); Location="15,34"; Size="130,22"; ForeColor=$script:Theme.TextPrimary }
-$txtSource = New-Object System.Windows.Forms.TextBox -Property @{ Location="150,32"; Size="528,24"; MaxLength=248; BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary }
-
-$btnBrowseSource = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnBrowse"); Location="684,31"; Size="122,26"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnBrowseSource.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-
-$btnScanContent = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnScan"); Location="812,31"; Size="128,26"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnScanContent.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+# Working folder: editable box with a list of recently used folders (a folder can also be dropped onto the window)
+$lblSource = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblSource"); Location="15,35"; Size="130,22"; ForeColor=$script:Theme.TextPrimary }
+$txtSource = New-Object System.Windows.Forms.ComboBox -Property @{
+    Location="150,32"; Size="400,24"; MaxLength=248; DropDownStyle="DropDown"; FlatStyle="Flat"; DropDownWidth=620; Anchor=$anchorLR
+    BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
+}
+$btnBrowseSource = New-FlatButton (Get-LocText "BtnBrowse") "556,31" "110,26"; $btnBrowseSource.Anchor = $anchorTR
+$btnScanContent  = New-FlatButton (Get-LocText "BtnScan") "672,31" "105,26"; $btnScanContent.Anchor = $anchorTR
+$chkSubfolders = New-Object System.Windows.Forms.CheckBox -Property @{ Text=(Get-LocText "ChkSubfolders"); Location="787,33"; Size="160,22"; ForeColor=$script:Theme.TextPrimary; Anchor=$anchorTR }
+$toolTip.SetToolTip($txtSource, (Get-LocText "TipSourceDrop"))
 
 # 3 radio buttons for target mode in their own panel (independent of Operation Mode)
-$lblTargetMode = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTargetMode"); Location="15,62"; Size="130,22"; ForeColor=$script:Theme.TextPrimary; Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold) }
-$pnlTargetModeGroup = New-Object System.Windows.Forms.Panel -Property @{ Location="150,58"; Size="580,26"; BackColor=$script:Theme.CardBg }
+$lblTargetMode = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTargetMode"); Location="15,63"; Size="130,22"; ForeColor=$script:Theme.TextPrimary; Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold) }
+$pnlTargetModeGroup = New-Object System.Windows.Forms.Panel -Property @{ Location="150,59"; Size="620,26"; BackColor=$script:Theme.CardBg }
 $rdoDestWork    = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoDestWork"); Location="0,2"; Size="175,22"; Checked=$true; ForeColor=$script:Theme.TextPrimary }
 $rdoDestEachSub = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoDestEachSub"); Location="180,2"; Size="215,22"; ForeColor=$script:Theme.TextPrimary }
-$rdoDestCustom  = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoDestCustom"); Location="400,2"; Size="175,22"; ForeColor=$script:Theme.TextPrimary }
+$rdoDestCustom  = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoDestCustom"); Location="400,2"; Size="215,22"; ForeColor=$script:Theme.TextPrimary }
 $pnlTargetModeGroup.Controls.AddRange(@($rdoDestWork,$rdoDestEachSub,$rdoDestCustom))
 
-$chkSubfolders = New-Object System.Windows.Forms.CheckBox -Property @{ Text=(Get-LocText "ChkSubfolders"); Location="735,60"; Size="205,22"; ForeColor=$script:Theme.TextPrimary }
-
-$lblTarget = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTarget"); Location="15,89"; Size="130,22"; ForeColor=$script:Theme.TextSecondary }
-$txtTarget = New-Object System.Windows.Forms.TextBox -Property @{ Location="150,87"; Size="410,24"; MaxLength=248; Enabled=$false; BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary }
-$btnBrowseTarget = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnBrowse"); Location="566,86"; Size="112,26"; Enabled=$false; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnBrowseTarget.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-
+$lblTarget = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTarget"); Location="15,90"; Size="130,22"; ForeColor=$script:Theme.TextSecondary }
+$txtTarget = New-Object System.Windows.Forms.TextBox -Property @{ Location="150,88"; Size="400,24"; MaxLength=248; Enabled=$false; BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; Anchor=$anchorLR }
+$btnBrowseTarget = New-FlatButton (Get-LocText "BtnBrowse") "556,87" "110,26"; $btnBrowseTarget.Enabled = $false; $btnBrowseTarget.Anchor = $anchorTR
 $chkNoSubfolders = New-Object System.Windows.Forms.CheckBox -Property @{
-    Text=(Get-LocText "ChkNoSubfolders"); Location="688,88"; Size="255,22"; Enabled=$false; ForeColor=$script:Theme.TextPrimary
+    Text=(Get-LocText "ChkNoSubfolders"); Location="676,89"; Size="270,22"; Enabled=$false; ForeColor=$script:Theme.TextPrimary; Anchor=$anchorTR
 }
 
 # 3 radio buttons for operation mode + aspect ratio prefix checkbox
-$lblMode = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblMode"); Location="15,119"; Size="130,22"; Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextPrimary }
-$pnlOpModeGroup = New-Object System.Windows.Forms.Panel -Property @{ Location="150,115"; Size="545,28"; BackColor=$script:Theme.CardBg }
+$lblMode = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblMode"); Location="15,120"; Size="130,22"; Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextPrimary }
+$pnlOpModeGroup = New-Object System.Windows.Forms.Panel -Property @{ Location="150,116"; Size="545,28"; BackColor=$script:Theme.CardBg }
 $rdoCopy       = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoCopy"); Location="0,2"; Size="180,24"; Checked=$true; ForeColor=$script:Theme.TextPrimary }
 $rdoMove       = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoMove"); Location="184,2"; Size="148,24"; ForeColor=$script:Theme.TextPrimary }
 $rdoRenameOnly = New-Object System.Windows.Forms.RadioButton -Property @{ Text=(Get-LocText "RdoRenameOnly"); Location="336,2"; Size="205,24"; ForeColor=$script:Theme.TextPrimary }
 $pnlOpModeGroup.Controls.AddRange(@($rdoCopy,$rdoMove,$rdoRenameOnly))
 
-$chkPrefixRatio = New-Object System.Windows.Forms.CheckBox -Property @{ Text=(Get-LocText "ChkPrefixRatio"); Location="700,117"; Size="245,24"; Checked=$true; ForeColor=$script:Theme.TextPrimary }
+$chkPrefixRatio = New-Object System.Windows.Forms.CheckBox -Property @{ Text=(Get-LocText "ChkPrefixRatio"); Location="700,118"; Size="245,24"; Checked=$true; ForeColor=$script:Theme.TextPrimary; Anchor=$anchorTR }
 function Update-PrefixTooltip { $chkPrefixRatio.Text = (Get-LocText "ChkPrefixRatio" (Format-RatioPrefix 1.6)); $toolTip.SetToolTip($chkPrefixRatio, (Get-LocText "ChkPrefixTooltip" (Format-RatioPrefix 1.6))) }
 Update-PrefixTooltip
 
-$lblTypes = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTypes"); Location="15,148"; Size="130,22"; ForeColor=$script:Theme.TextPrimary }
+# File types found: one line, scrolls sideways when there are many types
+$lblTypes = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "LblTypes"); Location="15,153"; Size="130,22"; ForeColor=$script:Theme.TextPrimary }
 $flpFileTypes = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
-    Location="150,145"; Size="790,56"; AutoScroll=$true; BorderStyle="FixedSingle"
+    Location="150,149"; Size="795,30"; AutoScroll=$true; WrapContents=$false; BorderStyle="FixedSingle"; Anchor=$anchorLR
     BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
 }
 
-$pnlCard1.Controls.AddRange(@($lblTitle1,$lblSource,$txtSource,$btnBrowseSource,$btnScanContent,$lblTargetMode,$pnlTargetModeGroup,$chkSubfolders,$lblTarget,$txtTarget,$btnBrowseTarget,$chkNoSubfolders,$lblMode,$pnlOpModeGroup,$chkPrefixRatio,$lblTypes,$flpFileTypes))
+$pnlCard1.Controls.AddRange(@($lblTitle1,$lblSource,$txtSource,$btnBrowseSource,$btnScanContent,$chkSubfolders,$lblTargetMode,$pnlTargetModeGroup,$lblTarget,$txtTarget,$btnBrowseTarget,$chkNoSubfolders,$lblMode,$pnlOpModeGroup,$chkPrefixRatio,$lblTypes,$flpFileTypes))
 $form.Controls.Add($pnlCard1)
 
-# --- Card 2 ---
-$pnlCard2 = New-Object System.Windows.Forms.Panel -Property @{ Location="15,230"; Size="955,334"; BackColor=$script:Theme.CardBg }
-$pnlCard2.Add_Paint({
-    param($s, $e)
-    $pen = New-Object System.Drawing.Pen($script:Theme.CardBorder, 1)
-    $e.Graphics.DrawRectangle($pen, 0, 0, ($s.Width - 1), ($s.Height - 1))
-    $pen.Dispose()
-})
+# --- Card 2: rules table (fills the height) + summary lines under it ---
+$pnlCard2 = New-Object System.Windows.Forms.Panel -Property @{
+    Location="15,200"; Size="955,382"; BackColor=$script:Theme.CardBg; Padding="10,0,10,8"
+    Anchor=[System.Windows.Forms.AnchorStyles]"Top,Bottom,Left,Right"
+}
+$pnlCard2.Add_Paint($cardPaint)
+$pnlCard2.Add_Resize({ $this.Invalidate() })
 
+$pnlCard2Head = New-Object System.Windows.Forms.Panel -Property @{ Dock="Top"; Height=48; BackColor=$script:Theme.CardBg }
 $lblTitle2 = New-Object System.Windows.Forms.Label -Property @{
-    Text=(Get-LocText "Card2Title"); Location="15,8"; Size="600,20"
+    Text=(Get-LocText "Card2Title"); Location="5,8"; Size="600,20"
     Font=New-Object System.Drawing.Font("Segoe UI",9.5,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextPrimary
 }
-
-foreach ($h in @(
-    @{T=(Get-LocText "ColActive");    X=12;  W=30},
-    @{T=(Get-LocText "ColRule");      X=44;  W=235},
-    @{T=(Get-LocText "ColTargetSub"); X=288; W=155},
-    @{T=(Get-LocText "ColStatus");    X=450; W=85},
-    @{T=(Get-LocText "ColAction");    X=544; W=65}
-)) {
-    $pnlCard2.Controls.Add((New-Object System.Windows.Forms.Label -Property @{
-        Text=$h.T; Location="$($h.X),28"; Size="$($h.W),18"
+$pnlCard2Head.Controls.Add($lblTitle2)
+# Column headers: positions are set together with the rows (Set-RuleRowsLayout)
+$script:RuleHeaders = @{}
+foreach ($hk in @("ColActive","ColRule","ColTargetSub","ColCount","ColAction")) {
+    $hl = New-Object System.Windows.Forms.Label -Property @{
+        Text=(Get-LocText $hk); Location="0,29"; Size="60,18"
         Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextSecondary
-    }))
+    }
+    $script:RuleHeaders[$hk] = $hl
+    $pnlCard2Head.Controls.Add($hl)
 }
 
-$pnlRules = New-Object System.Windows.Forms.Panel -Property @{ Location="10,48"; Size="622,204"; AutoScroll=$true; BorderStyle="FixedSingle"; BackColor=$script:Theme.InnerBg }
-$btnAddRule = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnAddRule"); Location="10,258"; Size="240,28"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnAddRule.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+$pnlRules = New-Object System.Windows.Forms.Panel -Property @{ Dock="Fill"; AutoScroll=$false; BorderStyle="FixedSingle"; BackColor=$script:Theme.InnerBg }
+# Rows always fit the width (Set-RuleRowsLayout): only vertical scrolling
+$pnlRules.HorizontalScroll.Maximum = 0
+$pnlRules.HorizontalScroll.Visible = $false
+$pnlRules.HorizontalScroll.Enabled = $false
+$pnlRules.AutoScroll = $true
+
+# Lines under the table (each one only when it has something to say)
+$flpCard2Foot = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
+    Dock="Bottom"; AutoSize=$true; AutoSizeMode="GrowAndShrink"; FlowDirection="TopDown"; WrapContents=$false; BackColor=$script:Theme.CardBg; Padding="0,6,0,0"
+}
+$pnlAddRow = New-Object System.Windows.Forms.Panel -Property @{ Size="900,32"; Margin="0,0,0,2"; BackColor=$script:Theme.CardBg }
+$btnAddRule = New-FlatButton (Get-LocText "BtnAddRule") "0,2" "240,28"
+$lblCounts = New-Object System.Windows.Forms.Label -Property @{
+    Location="252,2"; Size="640,28"; TextAlign="MiddleLeft"; AutoEllipsis=$true; ForeColor=$script:Theme.TextPrimary
+    Font=New-Object System.Drawing.Font("Segoe UI",9)
+}
+$pnlAddRow.Controls.AddRange(@($btnAddRule,$lblCounts))
 
 $lblAnomalyBanner = New-Object System.Windows.Forms.Label -Property @{
-    Location="10,290"; Size="933,20"; TextAlign="MiddleLeft"; Padding="8,0,8,0"; BorderStyle="FixedSingle"
+    Size="900,22"; Margin="0,2,0,2"; TextAlign="MiddleLeft"; Padding="8,0,8,0"; BorderStyle="FixedSingle"; AutoEllipsis=$true
     Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold); Cursor="Hand"; Visible=$false
     BackColor=$script:Theme.WarnBarBg; ForeColor=$script:Theme.WarnBarText
 }
@@ -122,89 +146,58 @@ $lblAnomalyBanner.Add_Click({
     }
 })
 
+# Merged folders: one colored item per folder that receives photos from 2+ rules (same color as in the table)
+$flpMerged = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
+    Size="900,22"; Margin="0,2,0,0"; WrapContents=$false; AutoScroll=$false; BackColor=$script:Theme.CardBg; Visible=$false
+}
+
 $lblFilterStatusBanner = New-Object System.Windows.Forms.Label -Property @{
-    Location="10,292"; Size="933,32"; TextAlign="MiddleLeft"; Padding="8,0,8,0"; BorderStyle="None"
+    Size="900,22"; Margin="0,2,0,0"; TextAlign="MiddleLeft"; Padding="0,0,8,0"; BorderStyle="None"; AutoEllipsis=$true
     Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold)
-    BackColor=[System.Drawing.Color]::Transparent; ForeColor=$script:Theme.FilterBarText
+    BackColor=$script:Theme.CardBg; ForeColor=$script:Theme.FilterBarText
 }
+$flpCard2Foot.Controls.AddRange(@($pnlAddRow,$lblAnomalyBanner,$flpMerged,$lblFilterStatusBanner))
 
-$lblPoolTitle = New-Object System.Windows.Forms.Label -Property @{
-    Text=(Get-LocText "LblPoolTitle"); Location="645,28"; Size="298,18"
-    Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold); ForeColor=$script:Theme.TextSecondary
-}
-
-$lstFolders = New-Object System.Windows.Forms.ListBox -Property @{
-    Location="645,48"; Size="298,204"; IntegralHeight=$false; DrawMode="OwnerDrawFixed"; ItemHeight=22
-    BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; BorderStyle="FixedSingle"
-}
-$lstFolders.Add_DrawItem({
-    param($s, $e)
-    if ($e.Index -lt 0 -or $e.Index -ge $s.Items.Count) { return }
-    $it = $s.Items[$e.Index]
-    $isSel = (($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0)
-    $bgCol = if ($isSel) {
-        if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(60, 60, 60) } else { [System.Drawing.Color]::FromArgb(220, 235, 252) }
-    } else { $s.BackColor }
-    $bg = New-Object System.Drawing.SolidBrush($bgCol)
-    $e.Graphics.FillRectangle($bg, $e.Bounds); $bg.Dispose()
-
-    $col = if ($it.Count -ge 2) { $script:Theme.MergedText } else { $script:Theme.TextPrimary }
-    $tb = New-Object System.Drawing.SolidBrush($col)
-    $fb = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
-    $e.Graphics.DrawString($it.Name, $fb, $tb, ($e.Bounds.X + 4), ($e.Bounds.Y + 2))
-    $tb.Dispose(); $fb.Dispose(); $e.DrawFocusRectangle()
-})
-
-$txtNewFolder = New-Object System.Windows.Forms.TextBox -Property @{ Location="645,194"; Size="200,24"; MaxLength=80; Visible=$false; Enabled=$false }
-$btnAddFolder = New-Object System.Windows.Forms.Button -Property @{ Text="+"; Location="851,193"; Size="92,26"; Visible=$false; Enabled=$false }
-
-$btnRenameFolder = New-Object System.Windows.Forms.Button -Property @{
-    Text=(Get-LocText "BtnRenameFolder"); Location="645,258"; Size="298,28"; FlatStyle="Flat"; Enabled=$false
-    BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary
-}
-$btnRenameFolder.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-$btnDeleteFolder = New-Object System.Windows.Forms.Button -Property @{ Text="X"; Location="798,226"; Size="145,28"; Visible=$false; Enabled=$false }
-
-$pnlCard2.Controls.AddRange(@($lblTitle2,$pnlRules,$btnAddRule,$lblAnomalyBanner,$lblFilterStatusBanner,$lblPoolTitle,$lstFolders,$txtNewFolder,$btnAddFolder,$btnRenameFolder,$btnDeleteFolder))
+$pnlCard2.Controls.AddRange(@($pnlCard2Head,$flpCard2Foot,$pnlRules))
+$pnlRules.BringToFront()   # docked "Fill" must be first in z-order to get the space left by Top/Bottom
 $form.Controls.Add($pnlCard2)
 
-# --- Bottom Bar ---
-$btnReset = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnReset"); Location="15,574"; Size="138,38"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnReset.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-
-$btnSettings = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSettings"); Location="160,574"; Size="100,38"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnSettings.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-
-$btnContext = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnAddContext"); Location="267,574"; Size="168,38"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
-$btnContext.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-
-$btnUndo = New-Object System.Windows.Forms.Button -Property @{
-    Text=(Get-LocText "BtnUndo"); Location="442,574"; Size="92,38"; FlatStyle="Flat"; Enabled=$false
-    BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary
+# Widths of the lines under the table follow the card width
+function Set-Card2FootWidths {
+    $w = [Math]::Max(300, $pnlCard2.ClientSize.Width - 20)
+    foreach ($c in @($pnlAddRow,$lblAnomalyBanner,$flpMerged,$lblFilterStatusBanner)) { $c.Width = $w }
+    $lblCounts.Width = [Math]::Max(100, $w - 252)
 }
-$btnUndo.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+$pnlCard2.Add_Resize({ Set-Card2FootWidths })
+
+# --- Bottom Bar ---
+$anchorBL = [System.Windows.Forms.AnchorStyles]"Bottom,Left"
+$anchorBR = [System.Windows.Forms.AnchorStyles]"Bottom,Right"
+$btnSettings = New-FlatButton (Get-LocText "BtnSettings") "15,590" "120,38"; $btnSettings.Anchor = $anchorBL
+$btnUndo = New-FlatButton (Get-LocText "BtnUndo") "142,590" "300,38"; $btnUndo.Anchor = $anchorBL; $btnUndo.Enabled = $false; $btnUndo.AutoEllipsis = $true
 $toolTip.SetToolTip($btnUndo, (Get-LocText "TipUndo"))
 
 $btnAction = New-Object System.Windows.Forms.Button -Property @{
-    Text=(Get-LocText "BtnStartSort"); Location="645,574"; Size="265,38"; FlatStyle="Flat"
+    Text=(Get-LocText "BtnStartSort"); Location="595,590"; Size="315,38"; FlatStyle="Flat"; Anchor=$anchorBR; AutoEllipsis=$true
     Font=New-Object System.Drawing.Font("Segoe UI",10,[System.Drawing.FontStyle]::Bold)
     BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText
 }
 $btnAction.FlatAppearance.BorderSize = 0
 
-$btnHelp = New-Object System.Windows.Forms.Button -Property @{
-    Text="?"; Location="918,574"; Size="52,38"; FlatStyle="Flat"
-    Font=New-Object System.Drawing.Font("Segoe UI",11,[System.Drawing.FontStyle]::Bold)
-    BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary
-}
-$btnHelp.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+$btnHelp = New-FlatButton "?" "918,590" "52,38"; $btnHelp.Anchor = $anchorBR
+$btnHelp.Font = New-Object System.Drawing.Font("Segoe UI",11,[System.Drawing.FontStyle]::Bold)
 $toolTip.SetToolTip($btnHelp, (Get-LocText "TipHelp"))
 
-$progressBar = New-Object System.Windows.Forms.ProgressBar -Property @{ Location="15,622"; Size="955,16"; Style="Continuous" }
+$progressBar = New-Object System.Windows.Forms.ProgressBar -Property @{ Location="15,638"; Size="955,16"; Style="Continuous"; Anchor=[System.Windows.Forms.AnchorStyles]"Bottom,Left,Right" }
 $lblStatus = New-Object System.Windows.Forms.Label -Property @{
-    Text=(Get-LocText "StatusReady"); Location="15,644"; Size="955,22"; AutoEllipsis=$true
+    Text=(Get-LocText "StatusReady"); Location="15,659"; Size="955,22"; AutoEllipsis=$true; Anchor=[System.Windows.Forms.AnchorStyles]"Bottom,Left,Right"
     ForeColor=$script:Theme.TextSecondary
 }
 
-$form.Controls.AddRange(@($btnReset,$btnSettings,$btnContext,$btnUndo,$btnAction,$btnHelp,$progressBar,$lblStatus))
+$form.Controls.AddRange(@($btnSettings,$btnUndo,$btnAction,$btnHelp,$progressBar,$lblStatus))
 Disable-Mnemonics $form
+Set-Card2FootWidths
+
+# On small or zoomed screens (e.g. a notebook at 150 %) the window must not be taller than the screen
+$waH = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height
+if ($form.Height -gt $waH) { $form.Height = [Math]::Max($form.MinimumSize.Height, $waH) }

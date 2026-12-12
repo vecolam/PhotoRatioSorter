@@ -95,7 +95,7 @@ function Show-CreateSubfolderDialog($Owner, [string]$DriveRoot) {
 
 function Show-SettingsDialog($Owner) {
     $dlg = New-Object System.Windows.Forms.Form -Property @{
-        Text=(Get-LocText "SettingsTitle"); Size="495,415"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+        Text=(Get-LocText "SettingsTitle"); Size="495,455"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
         BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
     }
     Set-DialogDarkTitle $dlg
@@ -147,13 +147,22 @@ function Show-SettingsDialog($Owner) {
 
     $chkComma = New-Object System.Windows.Forms.CheckBox -Property @{ Text=(Get-LocText "SettingsPrefixComma"); Location="15,232"; Size="455,22"; Checked=$script:PrefixDecimalComma; ForeColor=$script:Theme.TextPrimary }
 
-    $btnCodecs = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "SettingsCodecsBtn"); Location="15,268"; Size="310,32"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $btnCodecs = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "SettingsCodecsBtn"); Location="15,266"; Size="455,30"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
     $btnCodecs.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
     $btnCodecs.Add_Click({ [void](Show-CodecsDialog $dlg @() $false) })
 
-    $bOk = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSave"); Location="275,326"; Size="95,32"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
+    # Things used once: right-click entry in Explorer and factory reset
+    $btnCtx = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-ContextMenuButtonText); Location="15,302"; Size="225,30"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $btnCtx.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    $btnCtx.Add_Click({ Switch-ContextMenu $dlg; $btnCtx.Text = (Get-ContextMenuButtonText) })
+    $btnResetAll = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnReset"); Location="245,302"; Size="225,30"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $btnResetAll.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    $script:ResetRequested = $false
+    $btnResetAll.Add_Click({ $script:ResetRequested = $true; $dlg.Close() })
+
+    $bOk = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSave"); Location="275,366"; Size="95,32"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
     $bOk.FlatAppearance.BorderSize = 0
-    $bCan = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Location="378,326"; Size="92,32"; DialogResult="Cancel"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bCan = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Location="378,366"; Size="92,32"; DialogResult="Cancel"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
     $bCan.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
     $bOk.Add_Click({
         if ($chkNoLim.Checked) { $script:MaxCheckedRatio = 999.0 }
@@ -180,10 +189,11 @@ function Show-SettingsDialog($Owner) {
             }
         }
     })
-    $dlg.Controls.AddRange(@($lblLang,$cmbLang,$lblLangNote,$lbl1,$txtLim,$chkNoLim,$lblHint,$lblTol,$txtTol,$lblTolExample,$chkComma,$btnCodecs,$bOk,$bCan))
+    $dlg.Controls.AddRange(@($lblLang,$cmbLang,$lblLangNote,$lbl1,$txtLim,$chkNoLim,$lblHint,$lblTol,$txtTol,$lblTolExample,$chkComma,$btnCodecs,$btnCtx,$btnResetAll,$bOk,$bCan))
     $dlg.AcceptButton=$bOk; $dlg.CancelButton=$bCan
     $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $bOk })
     [void]$dlg.ShowDialog($Owner); $dlg.Dispose()
+    if ($script:ResetRequested) { $script:ResetRequested = $false; Reset-AllSettings }
 }
 
 function Show-AnomalyPromptDialog($Owner, $AnomalyInfo, $HealResult) {
@@ -489,23 +499,27 @@ function Show-RuleDialog($Owner, $ExistingRule = $null) {
     return $null
 }
 
-function Show-RenameDialog($Owner, [string]$CurrentName) {
+# Also used for a new folder name (other title/prompt/button; the cursor starts in the text box)
+function Show-RenameDialog($Owner, [string]$CurrentName, [string]$Title = "", [string]$Prompt = "", [string]$OkText = "") {
+    if (-not $Title)  { $Title  = Get-LocText "RenameDlgTitle" }
+    if (-not $Prompt) { $Prompt = Get-LocText "RenameDlgPrompt" }
+    if (-not $OkText) { $OkText = Get-LocText "BtnRename" }
     $dlg = New-Object System.Windows.Forms.Form -Property @{
-        Text=(Get-LocText "RenameDlgTitle"); Size="380,155"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+        Text=$Title; Size="380,155"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
         BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
     }
     Set-DialogDarkTitle $dlg
 
-    $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "RenameDlgPrompt"); Location="15,14"; Size="340,22"; ForeColor=$script:Theme.TextPrimary }
+    $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=$Prompt; Location="15,14"; Size="340,22"; ForeColor=$script:Theme.TextPrimary }
     $txt = New-Object System.Windows.Forms.TextBox -Property @{ Text=$CurrentName; Location="15,42"; Size="335,24"; MaxLength=80; BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary }
     
-    $b1 = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnRename"); Location="175,78"; Size="85,28"; DialogResult="OK"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
+    $b1 = New-Object System.Windows.Forms.Button -Property @{ Text=$OkText; Location="145,78"; Size="115,28"; DialogResult="OK"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
     $b1.FlatAppearance.BorderSize = 0
     $b2 = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Location="265,78"; Size="85,28"; DialogResult="Cancel"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
     $b2.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
 
     $dlg.Controls.AddRange(@($lbl,$txt,$b1,$b2)); $dlg.AcceptButton=$b1; $dlg.CancelButton=$b2
-    $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $b1 })
+    $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $txt; $txt.SelectAll() })
     $r = $dlg.ShowDialog($Owner); $val = $txt.Text.Trim(); $dlg.Dispose()
     if ($r -eq [System.Windows.Forms.DialogResult]::OK) { return $val }
     return $null

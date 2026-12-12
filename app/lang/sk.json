@@ -23,7 +23,7 @@
     "RuleUpTo16x9Folder": "Do_16x9",
     "RulePanoramaFolder": "Panorama",
     "RuleAllFolder": "Vsetky_fotky",
-    "CondAllRatios": "všetky rozmery (bez limitu)",
+    "CondAllRatios": "bez obmedzenia",
     "CondAnd": "a",
     "CondAndAlso": "a zároveň",
     "OpNoLimit": "bez limitu",
@@ -138,7 +138,7 @@
     "RdoDestWork": "V pracovnom priečinku",
     "RdoDestEachSub": "V každom podpriečinku zvlášť",
     "RdoDestCustom": "Vlastný cieľový priečinok:",
-    "ChkSubfolders": "Prehľadávať aj podpriečinky",
+    "ChkSubfolders": "Vrátane podpriečinkov",
     "LblTarget": "Cieľová cesta:",
     "ChkNoSubfolders": "Nevytvárať podpriečinky (priamo do cieľa)",
     "LblMode": "Režim:",
@@ -180,22 +180,22 @@
     "ScanEmptyStatus": "Skenovanie hotové: 0 podporovaných súborov.",
     "ScanInvalidPathFlp": "Vyber platný pracovný priečinok pre zobrazenie typov súborov.",
     "ScanStartFlp": "◐ Skenujem súbory v priečinku...",
-    "FilterAllActive": "Filtrujeme celkový rozsah: VŠETKY ROZMERY (od 1.00 do ∞ bez obmedzenia)",
+    "FilterAllActive": "Triedia sa všetky fotky bez ohľadu na pomer strán (pravidlo 'Všetky rozmery').",
     "FilterNoneActive": "Nie je aktívne žiadne pravidlo na filtrovanie.",
     "FilterFrom": "od",
     "FilterTo": "do",
-    "FilterFullCoverage": "Filtrujeme celkový rozsah: od 1.00 do {0} (kompletne pokryté)",
-    "FilterSpansPrefix": "Filtrujeme celkový rozsah: ",
+    "FilterFullCoverage": "Pravidlá pokrývajú všetky pomery od 1:1 do {0} bez medzier.",
+    "FilterSpansPrefix": "Pravidlá pokrývajú pomery: ",
     "FilterExactOnly": "Filtrujeme len jednotlivé body (presná zhoda =)",
     "AnomalyDetailHdr": "Zistené anomálie v definícii pravidiel (kontrola dier do pomeru {0}):\r\n",
     "AnomalyGapTag": "DIERA (nepokryté): {0}",
     "AnomalyOverlapTag": "PREKRYTIE: {0}",
     "AnomalyBannerPrefix": "POZOR - ",
-    "AnomalyBannerMore": "... (klikni pre detail)",
+    "AnomalyBannerMore": "Klikni pre podrobnosti.",
     "AnomalyDetailTitle": "Detail anomálií v rozsahoch",
     "NoGapDefinedRule": ">= 1 (žiadne definované pravidlo)",
-    "RuleStatusBlocked": "Blokované",
-    "RuleStatusDisabled": "Vypnuté",
+    "RuleStatusBlocked": "blokované",
+    "RuleStatusDisabled": "vypnuté",
     "RuleStatusDirect": "Priamo",
     "RuleStatusAll": "VŠETKY (100%)",
     "RuleStatusMerged": "Zlúčený ({0}×)",
@@ -330,13 +330,48 @@
     "UndoRestoreBackupLine": "      + vráti sa aj pôvodný prepísaný súbor: {0}",
     "UndoDoneBackups": "\r\nVrátených pôvodných (prepísaných) súborov: {0} ks",
     "SumOverwrittenBackup": "Prepísaných súborov: {0} ks (pôvodné sú v skrytom priečinku zálohy – 'Späť' ich vráti, ďalšia akcia ich presunie do koša)",
-    "SettingsLangRestartAsk": "Jazyk sa zmení po reštarte. Reštartovať aplikáciu teraz?"
+    "SettingsLangRestartAsk": "Jazyk sa zmení po reštarte. Reštartovať aplikáciu teraz?",
+    "DecimalSep": ",",
+    "Photos1": "{0} fotka",
+    "Photos2to4": "{0} fotky",
+    "Photos5": "{0} fotiek",
+    "EtaLeft": "  ·  zostáva asi {0}",
+    "TipSourceDrop": "Priečinok môžeš aj pretiahnuť myšou do okna. Šípka vpravo ukáže naposledy použité.",
+    "ColCount": "Počet",
+    "ScanMeasuring": "{0} Zisťujem rozmery fotiek ({1} / {2})...",
+    "CountsScanning": "Zisťujem, koľko fotiek pripadne na každé pravidlo...",
+    "CountsWillSort": "Roztriedi sa: {0}",
+    "CountsWillRename": "Premenuje sa: {0}",
+    "CountsOutOfRules": "mimo pravidiel: {0} (ostanú na mieste)",
+    "CountsUnreadable": "nečitateľné: {0}",
+    "TipUnreadable": "Niektorým fotkám sa nedajú zistiť rozmery – zvyčajne chýba kodek (HEIC, WebP, RAW). Skontroluješ v Nastaveniach.",
+    "MergedLegend": "Zlúčené priečinky:",
+    "TipMergedFolder": "Do priečinka '{0}' idú fotky z viacerých pravidiel (rovnaká farba).",
+    "TipRuleBlocked": "Pravidlo je vypnuté, lebo je zapnuté 'Všetky rozmery'.",
+    "BtnScanning": "Skenujem…",
+    "BtnPickFolder": "Vyber pracovný priečinok",
+    "BtnNothingToSort": "Nie je čo triediť",
+    "TipNothingToSort": "V priečinku nie je žiadna fotka, ktorá by spadala pod zapnuté pravidlá a zaškrtnuté typy súborov.",
+    "BtnDoMove": "Presunúť {0}",
+    "BtnDoCopy": "Kopírovať {0}",
+    "BtnDoRename": "Premenovať {0}",
+    "BtnUndoDetail": "Späť: {0} {1} ({2})",
+    "UndoWhatMove": "presun",
+    "UndoWhatCopy": "kópiu",
+    "UndoWhatRename": "premenovanie",
+    "NewFolderDlgTitle": "Nový priečinok",
+    "NewFolderDlgPrompt": "Názov nového cieľového priečinka:",
+    "CmbNewFolder": "+ Nový priečinok…",
+    "CmbRenameFolder": "✎ Premenovať '{0}'…",
+    "CmbCleanFolders": "✕ Odstrániť nepoužívané zo zoznamu ({0})",
+    "TipDirectNoSub": "Fotky idú priamo do cieľového priečinka (bez podpriečinkov)."
   },
   "HelpSections": [
     {
       "Title": "1. Pracovný a cieľový priečinok (3 režimy)",
       "Bullets": [
         "Vyber pracovný priečinok s fotkami (alebo spusti aplikáciu pravým klikom na priečinok).",
+        "Priečinok môžeš aj pretiahnuť myšou z Prieskumníka do okna (na pole 'Cieľová cesta' = cieľ). Šípka v poli ukáže 10 naposledy použitých priečinkov.",
         "Režim 1: 'V pracovnom priečinku' – vytvorí podpriečinky priamo v pracovnom priečinku.",
         "Režim 2: 'V každom podpriečinku zvlášť' – roztriedi fotky v každom podpriečinku do vlastných kategórií priamo tam, kde ležia (vrátane voľných fotiek v koreni).",
         "Režim 3: 'Vlastný cieľový priečinok' – triedi do iného priečinka na disku (vrátane voľby 'Nevytvárať podpriečinky').",
@@ -347,8 +382,8 @@
       "Title": "2. Pravidlá pomeru strán, rezerva a kontrola dier",
       "Bullets": [
         "Predvolene sú nastavené 3 pásma: 1x1 štvorec, Do 16:9 a Panoráma (nad 16:9).",
-        "Zelený text zobrazuje spojený celkový rozsah aktívnych filtrov po limit z Nastavení (predvolene 3).",
-        "Hláška 'POZOR - DIERA' sa zobrazí len vtedy, ak definované pravidlá nepokryjú rozsah od 1.00 po limit.",
+        "Stĺpec 'Počet' ukazuje, koľko fotiek z pracovného priečinka pripadne na každé pravidlo. Pod tabuľkou je súčet a počet fotiek mimo pravidiel (tie ostanú na mieste). Rozmery sa zisťujú hneď po výbere priečinka.",
+        "Zelený text ukazuje, aký rozsah pomerov pravidlá pokrývajú. Hláška 'POZOR' sa zobrazí, ak je v pravidlách medzera alebo sa prekrývajú.",
         "Rezerva na hraniciach (Nastavenia, predvolene 0.005): uzavreté hranice (>=, <=) zahrnú drobné odchýlky pri orezaní (±1–2 px), takže fotky okolo 16:9 ostanú pohromade v jednej kategórii.",
         "Úprava pravidla (ikona ceruzky): zadaj pomer (16:9, 20x10) alebo číslo (1 až 100). Prázdne pole sa automaticky prispôsobí susednému pravidlu."
       ]
@@ -370,18 +405,19 @@
       ]
     },
     {
-      "Title": "5. Cieľové priečinky (vpravo)",
+      "Title": "5. Cieľové priečinky a zlúčené priečinky",
       "Bullets": [
-        "Zobrazujú sa len aktívne priečinky: tučné písmo = vlastný (1 pravidlo), oranžové tučné = zlúčený (2+ pravidiel).",
-        "Priečinky, ktoré už na disku existovali pred spustením, nie je povolené premenovať. Nami vytvorené prázdne priečinky na disku nevzniknú."
+        "Priečinok pravidla vyberieš v stĺpci 'Cieľový priečinok'. V tom istom zozname je aj 'Nový priečinok…', 'Premenovať…' a odstránenie nepoužívaných názvov.",
+        "Ak dve alebo viac pravidiel posiela fotky do toho istého priečinka, je to zlúčený priečinok: tieto pravidlá majú vľavo farebný pruh a názov priečinka v rovnakej farbe a pod tabuľkou je ich súpis aj s počtom fotiek. Každý zlúčený priečinok má inú farbu.",
+        "Priečinky, ktoré už na disku existujú, sa premenovať nedajú (fotky v nich by ostali pod starým názvom)."
       ]
     },
     {
       "Title": "6. Potvrdenie, Späť (Undo) a presun aplikácie",
       "Bullets": [
-        "Pred každým spustením sa zobrazí okno s rozpisom a potvrdením. Tlačidlo 'SPUSTIŤ' sa počas behu zmení na červené 'ZASTAVIŤ'.",
+        "Hlavné tlačidlo ukazuje, čo sa stane (napr. 'Presunúť 249 fotiek'). Pred spustením sa zobrazí rozpis s potvrdením, počas behu sa tlačidlo zmení na 'ZASTAVIŤ' a v stavovom riadku vidno, koľko času zostáva.",
         "Tlačidlo 'Späť' vráti poslednú akciu (zmaže nové kópie, vráti presunuté súbory alebo obnoví pôvodné názvy po premenovaní a zmaže nami vytvorené prázdne priečinky). Ak bol súbor medzitým upravený, bezpečne ho preskočí. Súbory nahradené voľbou 'Prepísať' sa odložia do skrytého priečinka '.PhotoRatioSorter_prepisane' vedľa nich: 'Späť' ich vráti, ďalšia akcia ich presunie do koša.",
-        "Presun aplikácie: ak priečinok s aplikáciou presunieš inam, v apke na novom mieste klikni na 'Odobrať z pravého kliku' a znova na 'Pridať do pravého kliku'."
+        "Pridanie do pravého kliku a obnovenie predvolených nastavení sú v Nastaveniach. Ak priečinok s aplikáciou presunieš inam, pravý klik sa pri ďalšom spustení opraví sám."
       ]
     }
   ]

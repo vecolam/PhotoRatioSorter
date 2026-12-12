@@ -22,7 +22,7 @@
     "RuleUpTo16x9Folder": "Up_to_16x9",
     "RulePanoramaFolder": "Panorama",
     "RuleAllFolder": "All_photos",
-    "CondAllRatios": "all ratios (no limit)",
+    "CondAllRatios": "no limit",
     "CondAnd": "and",
     "CondAndAlso": "and also",
     "OpNoLimit": "no limit",
@@ -179,22 +179,22 @@
     "ScanEmptyStatus": "Scan complete: 0 supported files.",
     "ScanInvalidPathFlp": "Select a valid working folder to view file types.",
     "ScanStartFlp": "◐ Scanning files in folder...",
-    "FilterAllActive": "Filtering total range: ALL RATIOS (from 1.00 to ∞ without limit)",
+    "FilterAllActive": "All photos are sorted regardless of the aspect ratio ('All ratios' rule).",
     "FilterNoneActive": "No rule is currently active for filtering.",
     "FilterFrom": "from",
     "FilterTo": "to",
-    "FilterFullCoverage": "Filtering total range: from 1.00 to {0} (fully covered)",
-    "FilterSpansPrefix": "Filtering total range: ",
+    "FilterFullCoverage": "The rules cover all ratios from 1:1 to {0} without gaps.",
+    "FilterSpansPrefix": "The rules cover ratios: ",
     "FilterExactOnly": "Filtering exact match points (=) only",
     "AnomalyDetailHdr": "Anomalies detected in rule definitions (gap check up to ratio {0}):\r\n",
     "AnomalyGapTag": "GAP (uncovered): {0}",
     "AnomalyOverlapTag": "OVERLAP: {0}",
     "AnomalyBannerPrefix": "WARNING - ",
-    "AnomalyBannerMore": "... (click for details)",
+    "AnomalyBannerMore": "Click for details.",
     "AnomalyDetailTitle": "Rule Range Anomalies Details",
     "NoGapDefinedRule": ">= 1 (no rule defined)",
-    "RuleStatusBlocked": "Blocked",
-    "RuleStatusDisabled": "Disabled",
+    "RuleStatusBlocked": "blocked",
+    "RuleStatusDisabled": "off",
     "RuleStatusDirect": "Direct",
     "RuleStatusAll": "ALL (100%)",
     "RuleStatusMerged": "Merged ({0}×)",
@@ -329,13 +329,48 @@
     "UndoRestoreBackupLine": "      + the original file that was overwritten will be put back: {0}",
     "UndoDoneBackups": "\r\nOverwritten originals put back: {0} pcs",
     "SumOverwrittenBackup": "Overwritten files: {0} pcs (originals kept in a hidden backup folder – 'Undo' puts them back, the next action sends them to the Recycle Bin)",
-    "SettingsLangRestartAsk": "The language will change after a restart. Restart the app now?"
+    "SettingsLangRestartAsk": "The language will change after a restart. Restart the app now?",
+    "DecimalSep": ".",
+    "Photos1": "{0} photo",
+    "Photos2to4": "{0} photos",
+    "Photos5": "{0} photos",
+    "EtaLeft": "  ·  about {0} left",
+    "TipSourceDrop": "You can also drag a folder onto the window. The arrow on the right lists recent folders.",
+    "ColCount": "Photos",
+    "ScanMeasuring": "{0} Reading photo sizes ({1} / {2})...",
+    "CountsScanning": "Counting photos for each rule...",
+    "CountsWillSort": "Will be sorted: {0}",
+    "CountsWillRename": "Will be renamed: {0}",
+    "CountsOutOfRules": "outside the rules: {0} (stay where they are)",
+    "CountsUnreadable": "unreadable: {0}",
+    "TipUnreadable": "The size of some photos cannot be read - usually a codec is missing (HEIC, WebP, RAW). Check it in Settings.",
+    "MergedLegend": "Merged folders:",
+    "TipMergedFolder": "Photos from several rules (same color) go into folder '{0}'.",
+    "TipRuleBlocked": "This rule is off because 'All ratios' is on.",
+    "BtnScanning": "Scanning…",
+    "BtnPickFolder": "Choose a working folder",
+    "BtnNothingToSort": "Nothing to sort",
+    "TipNothingToSort": "No photo in the folder matches the active rules and the checked file types.",
+    "BtnDoMove": "Move {0}",
+    "BtnDoCopy": "Copy {0}",
+    "BtnDoRename": "Rename {0}",
+    "BtnUndoDetail": "Undo: {0} {1} ({2})",
+    "UndoWhatMove": "move",
+    "UndoWhatCopy": "copy",
+    "UndoWhatRename": "rename",
+    "NewFolderDlgTitle": "New folder",
+    "NewFolderDlgPrompt": "Name of the new target folder:",
+    "CmbNewFolder": "+ New folder…",
+    "CmbRenameFolder": "✎ Rename '{0}'…",
+    "CmbCleanFolders": "✕ Remove unused from the list ({0})",
+    "TipDirectNoSub": "Photos go directly into the target folder (no subfolders)."
   },
   "HelpSections": [
     {
       "Title": "1. Working and target folder (3 modes)",
       "Bullets": [
         "Select a working folder with photos (or launch via right-click context menu on a folder).",
+        "You can also drag a folder from Explorer onto the window (onto 'Target path' = target). The arrow in the box lists the 10 most recent folders.",
         "Mode 1: 'Inside working folder' – creates subfolders directly inside the working folder.",
         "Mode 2: 'Inside each subfolder separately' – sorts photos inside every subfolder into local categories where they sit (including loose photos in root).",
         "Mode 3: 'Custom target folder' – sorts into another folder on disk (with optional 'Do not create subfolders').",
@@ -346,8 +381,8 @@
       "Title": "2. Aspect ratio rules, tolerance & gap checking",
       "Bullets": [
         "Default bands: 1x1 Square, Up to 16:9, and Panorama (above 16:9).",
-        "Green text shows the combined total range of active filters up to the limit from Settings (default 3).",
-        "'WARNING - GAP' appears only if defined rules leave uncovered space between 1.00 and the limit.",
+        "The 'Photos' column shows how many photos of the working folder fall under each rule. Below the table you see the total and the photos outside the rules (they stay where they are). Sizes are read right after the folder is chosen.",
+        "The green text shows which range of ratios the rules cover. A 'WARNING' appears when the rules have a gap or overlap.",
         "Boundary tolerance (Settings, default 0.005): closed bounds (>=, <=) include small crop variations (±1–2 px) so near-16:9 photos stay grouped together instead of splitting.",
         "Edit rule (pencil icon): enter a ratio (16:9, 20x10) or number (1 to 100). Leaving a bound empty auto-snaps it to the neighboring rule."
       ]
@@ -369,18 +404,19 @@
       ]
     },
     {
-      "Title": "5. Target folders list (right side)",
+      "Title": "5. Target folders and merged folders",
       "Bullets": [
-        "Only active target folders are shown: bold = custom (1 rule), orange bold = merged (2+ rules).",
-        "Folders that already existed on disk before running cannot be renamed. Empty target folders are never created."
+        "Choose the folder of a rule in the 'Target subfolder' column. The same list has 'New folder…', 'Rename…' and removing unused names.",
+        "When two or more rules send photos into the same folder, it is a merged folder: those rules have a colored bar on the left and the folder name in the same color, and a list with the photo counts is shown below the table. Each merged folder has its own color.",
+        "Folders that already exist on disk cannot be renamed (photos in them would keep the old name)."
       ]
     },
     {
       "Title": "6. Confirmation, Undo & moving the app",
       "Bullets": [
-        "Before every run, a confirmation summary is shown. During execution, 'START' turns into red 'STOP'.",
+        "The main button says what will happen (e.g. 'Move 249 photos'). Before the start a summary asks for confirmation; while running the button turns into 'STOP' and the status line shows the remaining time.",
         "'Undo' reverts the last action (deletes new copies, moves files back, or restores original filenames after renaming, and removes newly created empty folders). Externally modified files are safely skipped. Files replaced by 'Overwrite' are kept in a hidden folder '.PhotoRatioSorter_prepisane' next to them: 'Undo' puts them back, the next action sends them to the Recycle Bin.",
-        "Moving the app: if you move the app folder elsewhere, click 'Remove from context menu' and then 'Add to context menu' from the new location."
+        "Adding the Explorer right-click entry and restoring defaults are in Settings. If you move the app folder, the right-click entry fixes itself on the next start."
       ]
     }
   ]

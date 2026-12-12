@@ -19,7 +19,7 @@ public static class Win32Dwm {
 }
 
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.0.0"
+$AppVersion = "2.1.0"
 
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)
