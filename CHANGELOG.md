@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- **Installer** (`PhotoRatioSorter-2.4.0-setup.exe`): no administrator rights, Start menu entry, optional right-click menu and desktop icon, updates over an older version and a proper uninstall in Windows Settings. The portable ZIP stays available.
+- When no aspect ratio is ticked, the rules are always shown instead of an empty list, even when sorting by date or orientation first.
+- The notice about left out photos has a link to the fix: to the rules, to turn on the missing ratios, or to the codec check for unreadable photos. Rules that are off show how many photos they would take.
+
 ## 2.3.0
 
 - Sort by **date taken**, **orientation** or **file type**, not only by aspect ratio, with up to four folder levels (e.g. `2026-07\Panorama`).

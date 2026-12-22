@@ -1,5 +1,7 @@
-﻿# Builds the release ZIP: dist\PhotoRatioSorter-<version>.zip with the launcher, the app, LICENSE and README.
-# Older ZIPs in dist\ are deleted (history is in git and in GitHub Releases).
+﻿# Builds the release files in dist\ from the launcher, the app, LICENSE and README:
+#   PhotoRatioSorter-<version>-setup.exe  - installer (needs Inno Setup 6, https://jrsoftware.org/isinfo.php)
+#   PhotoRatioSorter-<version>.zip        - portable version
+# Older files in dist\ are deleted (history is in git and in GitHub Releases).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,5 +34,18 @@ try {
         [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal)
     }
 } finally { $archive.Dispose() }
+
+# Installer from the same files
+Get-ChildItem -LiteralPath $dist -Filter "PhotoRatioSorter-*-setup.exe" | Remove-Item -Force
+$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if ($iscc) {
+    & $iscc /Q "/DAppVersion=$version" "/DStageDir=$stage" "/DOutDir=$dist" (Join-Path $PSScriptRoot "installer\PhotoRatioSorter.iss")
+    if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+    $setup = Join-Path $dist "PhotoRatioSorter-$version-setup.exe"
+    Write-Host "Installer: $setup ($([Math]::Round((Get-Item -LiteralPath $setup).Length / 1KB)) KB)"
+} else {
+    Write-Warning "Inno Setup 6 not found - only the ZIP was built, the installer is missing."
+}
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Host "Release ZIP: $zip ($([Math]::Round((Get-Item -LiteralPath $zip).Length / 1KB)) KB)"

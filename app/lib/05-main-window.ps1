@@ -255,7 +255,7 @@ $pnlHead.Add_Resize({
     $btnViewToggle.Left = $w - $btnViewToggle.Width; $lblExample.Width = $w
     $lblTitle2.Width = $w - $(if ($script:ToggleShown) { $btnViewToggle.Width } else { 0 })
 })
-$script:ToggleShown = $false; $script:ShowRulesView = $false
+$script:ToggleShown = $false; $script:ShowRulesView = $false; $script:GapCount = 0; $script:DisabledHits = @{}
 $btnViewToggle.Add_Click({ $script:ShowRulesView = (-not $script:ShowRulesView); Set-ResultView; Refresh-FolderUI })
 
 # Column headers: positions are set together with the rows (Set-RuleRowsLayout)
@@ -314,12 +314,31 @@ $lvFolders.Add_DrawSubItem({
 $flpNotes = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{
     Dock="Bottom"; AutoSize=$true; AutoSizeMode="GrowAndShrink"; FlowDirection="TopDown"; WrapContents=$false; BackColor=$script:Theme.CardBg; Padding="0,4,0,6"
 }
-$lblCounts = New-Object System.Windows.Forms.Label -Property @{ Size="500,22"; Margin="0,2,0,0"; TextAlign="MiddleLeft"; AutoEllipsis=$true; UseMnemonic=$false; Visible=$false; ForeColor=$script:Theme.WarnBarText }
+# Photos that will be left out; the links lead to the place where it can be fixed (Update-RuleCounts)
+$lblCounts = New-Object System.Windows.Forms.LinkLabel -Property @{
+    Size="500,22"; Margin="0,2,0,0"; TextAlign="MiddleLeft"; AutoEllipsis=$true; UseMnemonic=$false; Visible=$false; ForeColor=$script:Theme.WarnBarText
+    LinkColor=$lnkTypes.LinkColor; ActiveLinkColor=$lnkTypes.ActiveLinkColor; VisitedLinkColor=$lnkTypes.VisitedLinkColor; LinkBehavior=$lnkTypes.LinkBehavior
+}
+$lblCounts.Add_LinkClicked({
+    param($s, $e)
+    if ($script:IsRunning) { return }
+    switch ([string]$e.Link.LinkData) {
+        "Rules"  { Show-RulesView }
+        "Enable" {
+            foreach ($i in @($script:DisabledHits.Keys)) { $script:Rules[$i].Active = $true }
+            Refresh-FolderUI; Request-DelayedSaveConfig
+        }
+        "Add"    { $btnAddRule.PerformClick() }
+        "Codecs" { [void](Show-CodecsDialog $form @() $false) }
+    }
+})
+function Show-RulesView { $script:ShowRulesView = $true; Set-ResultView; Refresh-FolderUI }
 $lblAnomalyBanner = New-Object System.Windows.Forms.Label -Property @{
     Size="500,26"; Margin="0,2,0,2"; TextAlign="MiddleLeft"; Padding="8,0,8,0"; AutoEllipsis=$true
     Font=$fontBold; Cursor="Hand"; Visible=$false; BackColor=$script:Theme.WarnBarBg; ForeColor=$script:Theme.WarnBarText
 }
 $lblAnomalyBanner.Add_Click({
+    if (-not $script:RulesViewShown -and -not $script:IsRunning) { Show-RulesView; return }   # first to the rules, the next click shows the details
     if (-not [string]::IsNullOrWhiteSpace($script:LastAnomaliesText)) {
         [void](Show-AppMessage $script:LastAnomaliesText (Get-LocText "AnomalyDetailTitle") "OK" "Warning")
     }
@@ -332,12 +351,17 @@ $flpNotes.Controls.AddRange(@($lblCounts,$lblAnomalyBanner,$flpMerged,$lblFilter
 $pnlBody.Controls.AddRange(@($pnlRules,$lvFolders,$flpNotes,$pnlRuleHead,$pnlHead))   # docked from the last one; "Fill" gets the rest
 $pnlBody.Add_Resize({ foreach ($c in @($lblCounts,$lblAnomalyBanner,$flpMerged,$lblFilterStatusBanner)) { $c.Width = [Math]::Max(300, $pnlBody.ClientSize.Width) } })
 
-# The rules are shown when they are the whole result; with two levels the folders are shown and the rules are one click away
+# The rules are shown when they are the whole result; with two levels the folders are shown and the rules are one click away.
+# When no photo gets through the rules (e.g. none is ticked) the folders would be empty: the rules are shown instead,
+# and they stay after the first one is ticked, so the view does not jump away while choosing.
 function Set-ResultView {
     $ren = $rdoRenameOnly.Checked
     $rulesUsed = ((-not $ren) -and (Test-SortUses "ratio"))
     $only = ((@(Get-ActiveSortLevels).Count -eq 1 -and $script:SortBy -eq "ratio") -or ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked))
-    $script:ToggleShown = ($rulesUsed -and -not $only)
+    $noneActive = (@($script:Rules | Where-Object { $_.Active }).Count -eq 0)
+    $blocked = ($rulesUsed -and ($noneActive -or ($script:PlanCount -eq 0 -and $script:GapCount -gt 0)))
+    if ($blocked -and -not $only) { $script:ShowRulesView = $true }
+    $script:ToggleShown = ($rulesUsed -and -not $only -and -not $blocked)
     $showRules = ($rulesUsed -and ($only -or $script:ShowRulesView))
     $btnViewToggle.Visible = $script:ToggleShown
     $btnViewToggle.Text = if ($showRules) { Get-LocText "ShowFolders" } else { Get-LocText "ShowRules" }
@@ -360,6 +384,14 @@ $btnAction = New-Object System.Windows.Forms.Button -Property @{
     BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText
 }
 $btnAction.FlatAppearance.BorderSize = 0
+# Windows draws the text of an inactive button in a shade of its background (unreadable in the dark theme): drawn again here
+$btnAction.Add_Paint({
+    param($s, $e)
+    if ($s.Enabled) { return }
+    $r = $s.ClientRectangle; $r.Inflate(-3, -3)
+    $b = New-Object System.Drawing.SolidBrush($s.BackColor); $e.Graphics.FillRectangle($b, $r); $b.Dispose()
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $s.Text, $s.Font, $r, $script:Theme.TextSecondary, [System.Windows.Forms.TextFormatFlags]"HorizontalCenter,VerticalCenter,EndEllipsis,NoPrefix")
+})
 # Inactive = light gray with a border (dark gray text on the dark accent color was unreadable)
 $btnAction.Add_EnabledChanged({
     if ($this.Enabled) {

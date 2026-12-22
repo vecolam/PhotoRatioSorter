@@ -30,14 +30,21 @@ A small Windows app that sorts photos into folders by their **aspect ratio** (sq
 
 ## Installation
 
-1. Download `PhotoRatioSorter-x.y.z.zip` from [Releases](../../releases).
-2. **Before extracting:** right-click the ZIP → *Properties* → tick **Unblock** → *OK*. This tells Windows the files are trusted and avoids security warnings.
-3. Extract the folder anywhere, e.g. `Documents\PhotoRatioSorter`.
-4. Start **`PhotoRatioSorter.exe`**.
+Download from [Releases](../../releases) – pick one:
 
-There is no installer and nothing is written outside the folder, except the optional right-click menu entry (current user only).
+**Installer – `PhotoRatioSorter-x.y.z-setup.exe`** (recommended)
 
-> **"Windows protected your PC"?** The launcher is not code-signed (a certificate costs money every year), so SmartScreen may stop it the first time. Click *More info* → *Run anyway*. The launcher only starts `PhotoRatioSorter.ps1` from the same folder; its source code is in [`tools/launcher/Launcher.cs`](tools/launcher/Launcher.cs).
+Run it and follow the steps. It installs for the current user only, needs no administrator rights and can add the right-click menu for folders. A newer version installs over the old one and keeps your settings.
+
+**Portable – `PhotoRatioSorter-x.y.z.zip`**
+
+1. **Before extracting:** right-click the ZIP → *Properties* → tick **Unblock** → *OK*. This tells Windows the files are trusted and avoids security warnings.
+2. Extract the folder anywhere, e.g. `Documents\PhotoRatioSorter`.
+3. Start **`PhotoRatioSorter.exe`**.
+
+The portable version writes nothing outside its folder, except the optional right-click menu entry (current user only).
+
+> **"Windows protected your PC"?** The installer and the launcher are not code-signed (a certificate costs money every year), so SmartScreen may stop them the first time. Click *More info* → *Run anyway*. The launcher only starts `PhotoRatioSorter.ps1` from the same folder; its source code is in [`tools/launcher/Launcher.cs`](tools/launcher/Launcher.cs).
 
 ## How to use
 
@@ -65,7 +72,9 @@ The app works offline. It does not connect to the internet and collects nothing.
 
 ## Uninstall
 
-*Settings → Remove from context menu* (if you added it), then delete the folder.
+**Installed version:** Windows *Settings → Apps → Installed apps → Photo Ratio Sorter → Uninstall*. It removes the app, its shortcuts and the right-click menu, and asks whether to delete your settings too. Your photos are never touched.
+
+**Portable version:** *Settings → Remove from context menu* (if you added it), then delete the folder.
 
 ## Files
 
@@ -77,7 +86,7 @@ The app works offline. It does not connect to the internet and collects nothing.
 | `app\lang\` | Texts – `en.json`, `sk.json` |
 | `app\data\` | Your settings, Undo history, error log (created on first start) |
 | `app\PhotoRatioSorter debug.bat` | Starts the app with a visible console – shows errors if something goes wrong |
-| `tools\` | Scripts to build the launcher, the icon and the release ZIP |
+| `tools\` | Scripts to build the launcher, the icon, the installer and the release ZIP |
 
 ## Building from source
 
@@ -89,7 +98,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-launcher.ps1
 
 It uses the C# compiler that comes with Windows (.NET Framework 4). Without the launcher the app can be started with `app\PhotoRatioSorter debug.bat`.
 
-Other scripts: `tools\make-icon.ps1` draws the icon, `tools\build-release.ps1` builds the release ZIP into `dist\`.
+Other scripts: `tools\make-icon.ps1` draws the icon, `tools\build-release.ps1` builds the installer and the portable ZIP into `dist\` (the installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Adding a language
 

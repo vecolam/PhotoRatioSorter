@@ -415,6 +415,7 @@ function Update-RuleCounts {
     $perRule = New-Object int[] ([Math]::Max(1, $nRules))
     $script:PlanCount = $null
     $unread = 0; $gap = 0; $ok = 0
+    $script:DisabledHits = @{}   # rule that is off -> number of left out photos it would take
     $paths = @{}; $example = $null
     $noSub = ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked)
     $useRules = ((-not $isRen) -and (Test-SortUses "ratio"))
@@ -425,7 +426,12 @@ function Update-RuleCounts {
         # Same conditions as in sorting: what has to be known about each photo
         $needDims = $isRen -or $chkPrefixRatio.Checked -or ($useRules -and $allIdx -lt 0) -or ((-not $noSub) -and (Test-SortUses "orientation"))
         $needDate = ((-not $isRen) -and (-not $noSub) -and (Test-SortUses "date"))
-        $hitCache = @{}
+        $hitCache = @{}; $offCache = @{}
+        # Copies of the rules that are off, switched on: tested exactly like the active ones
+        $offRules = @(for ($i = 0; $i -lt $nRules; $i++) {
+            $r = $script:Rules[$i]
+            if (-not $r.Active -and -not (Test-IsAllRatiosRule $r)) { $c = $r.PSObject.Copy(); $c.Active = $true; [PSCustomObject]@{ Index=$i; Rule=$c } }
+        })
         foreach ($g in $groups) {
             if ($script:UncheckedExtensions.Contains($g.Ext)) { continue }
             if ($g.Ratio -le 0 -and ($needDims -or ($needDate -and -not $g.Date))) { $unread += $g.Count; continue }
@@ -439,7 +445,17 @@ function Update-RuleCounts {
                         $hitCache[$g.Ratio] = $hit
                     }
                 }
-                if ($hit -lt 0) { $gap += $g.Count; continue }
+                if ($hit -lt 0) {
+                    $gap += $g.Count
+                    if (-not $offCache.ContainsKey($g.Ratio)) {
+                        $off = -1
+                        foreach ($o in $offRules) { if (Test-RuleMatch $o.Rule $g.Ratio) { $off = $o.Index; break } }
+                        $offCache[$g.Ratio] = $off
+                    }
+                    $off = $offCache[$g.Ratio]
+                    if ($off -ge 0) { $script:DisabledHits[$off] = [int]$script:DisabledHits[$off] + $g.Count }
+                    continue
+                }
                 $perRule[$hit] += $g.Count
                 $folder = $script:Rules[$hit].TargetFolder
             }
@@ -450,6 +466,10 @@ function Update-RuleCounts {
         }
         $script:PlanCount = $ok
     }
+    $script:GapCount = $gap
+    $wasRules = $script:RulesViewShown
+    Set-ResultView
+    if ($wasRules -ne $script:RulesViewShown) { Update-AnomalyBanner }
     Update-FolderPreview $paths $example
 
     # Count column
@@ -461,6 +481,12 @@ function Update-RuleCounts {
             $row.LblCount.Text = if ($activeAll) { Get-LocText "RuleStatusBlocked" } else { Get-LocText "RuleStatusDisabled" }
             $row.LblCount.ForeColor = $script:Theme.TextSecondary; $row.LblCount.Font = $script:FontRowItal
             $toolTip.SetToolTip($row.LblCount, $(if ($activeAll) { Get-LocText "TipRuleBlocked" } else { "" }))
+            # This rule would take photos that are left out now
+            if (-not $activeAll -and $script:DisabledHits.ContainsKey($idx)) {
+                $row.LblCount.Text = Get-LocText "RuleStatusDisabledHits" $script:DisabledHits[$idx]
+                $row.LblCount.ForeColor = $script:Theme.WarnBarText
+                $toolTip.SetToolTip($row.LblCount, (Get-LocText "TipRuleDisabledHits" (Format-PhotoCount $script:DisabledHits[$idx])))
+            }
         } elseif ($null -eq $groups) {
             $row.LblCount.Text = if ($scanning) { "…" } else { "–" }
             $row.LblCount.ForeColor = $script:Theme.TextSecondary; $row.LblCount.Font = $script:FontRow
@@ -476,12 +502,24 @@ function Update-RuleCounts {
 
     # What will not be sorted
     if ($null -eq $groups) {
-        $lblCounts.Text = ""
+        $lblCounts.Links.Clear(); $lblCounts.Text = ""
     } else {
-        $parts = @()
-        if ($gap -gt 0) { $parts += (Get-LocText "CountsOutOfRules" (Format-PhotoCount $gap)) }
-        if ($unread -gt 0) { $parts += (Get-LocText "CountsUnreadable" (Format-PhotoCount $unread)) }
-        $lblCounts.Text = ($parts -join "   ")
+        $txt = ""; $links = @()
+        if ($gap -gt 0) {
+            $txt = (Get-LocText "CountsOutOfRules" (Format-PhotoCount $gap)) + "  "
+            # From the folders to the rules; in the rules straight to the fix
+            $act = if (-not $script:RulesViewShown) { @("Rules", "LinkEditRules") } elseif ($script:DisabledHits.Count -gt 0) { @("Enable", "LinkEnableRules") } else { @("Add", "BtnAddRule") }
+            $cap = Get-LocText $act[1]
+            $links += , @($txt.Length, $cap.Length, $act[0]); $txt += $cap
+        }
+        if ($unread -gt 0) {
+            if ($txt) { $txt += "     " }
+            $txt += (Get-LocText "CountsUnreadable" (Format-PhotoCount $unread)) + "  "
+            $cap = Get-LocText "LinkCheckCodecs"
+            $links += , @($txt.Length, $cap.Length, "Codecs"); $txt += $cap
+        }
+        $lblCounts.Links.Clear(); $lblCounts.Text = $txt; $lblCounts.Links.Clear()
+        foreach ($l in $links) { [void]$lblCounts.Links.Add($l[0], $l[1], $l[2]) }
         $toolTip.SetToolTip($lblCounts, $(if ($unread -gt 0) { Get-LocText "TipUnreadable" } else { "" }))
     }
 
@@ -535,6 +573,7 @@ function Update-ResultTitle {
     $ren = $rdoRenameOnly.Checked
     $lblTitle2.Text = if ($null -ne $script:ScanPowerShell) { Get-LocText "TitleScanning" }
         elseif ($null -eq $script:PlanCount) { Get-LocText "TitleNoFolder" }
+        elseif ($script:PlanCount -eq 0 -and $script:GapCount -gt 0) { Get-LocText $(if (@($script:Rules | Where-Object { $_.Active }).Count -eq 0) { "TitleNoRatioOn" } else { "TitleNoRatioFits" }) }
         elseif ($script:PlanCount -eq 0) { Get-LocText "BtnNothingToSort" }
         elseif ($ren) { Get-LocText "TitleRename" }
         elseif ($rdoDestEachSub.Checked) { Get-LocText "TitleEachSub" }
@@ -574,7 +613,7 @@ function Update-AnomalyBanner {
     } else {
         $activeRatioRules = @($script:Rules | Where-Object { $_.Active -and (-not (Test-IsAllRatiosRule $_)) })
         if ($activeRatioRules.Count -eq 0) {
-            $activeFilterText = (Get-LocText "FilterNoneActive")
+            $activeFilterText = ""   # said by the headline
         } else {
             $rawPts = New-Object System.Collections.Generic.List[double]
             [void]$rawPts.Add(1.0); [void]$rawPts.Add(999.0)
@@ -616,7 +655,7 @@ function Update-AnomalyBanner {
     $toolTip.SetToolTip($lblFilterStatusBanner, $activeFilterText)
     $lblFilterStatusBanner.Text = $activeFilterText
     # Rules without gaps need no comment
-    $lblFilterStatusBanner.Visible = ($script:RulesViewShown -and $activeFilterText -ne (Get-LocText "FilterFullCoverage" (Format-Ratio $script:MaxCheckedRatio)))
+    $lblFilterStatusBanner.Visible = ($script:RulesViewShown -and $activeFilterText -ne "" -and $activeFilterText -ne (Get-LocText "FilterFullCoverage" (Format-Ratio $script:MaxCheckedRatio)))
 
     $anom = Get-RangeAnomalies $script:Rules
     if ($anom.HasAnomalies -and $null -eq $allRule -and (-not $rdoRenameOnly.Checked) -and (Test-SortUses "ratio")) {
