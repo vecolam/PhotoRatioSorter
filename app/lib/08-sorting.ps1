@@ -42,9 +42,13 @@ $btnAction.Add_Click({
         }
     }
 
+    # What has to be known about each photo: ratio (rules, prefix), orientation, date
+    $useRules  = ((-not $isRenameOnly) -and (Test-SortUses "ratio"))
+    $needOrient = ((-not $isRenameOnly) -and (-not $noSubMode) -and (Test-SortUses "orientation"))
+    $needDate   = ((-not $isRenameOnly) -and (-not $noSubMode) -and (Test-SortUses "date"))
     $activeRules = @()
-    $skipDimCheck = $false
-    if (-not $isRenameOnly) {
+    $rulesNeedRatio = $useRules
+    if ($useRules) {
         $activeRules = @($script:Rules | Where-Object { $_.Active })
         if ($activeRules.Count -eq 0) { [void](Show-AppMessage (Get-LocText "ErrNoActiveRule") (Get-LocText "ErrorTitle") "OK" "Error"); return }
         if (-not $noSubMode) {
@@ -55,12 +59,13 @@ $btnAction.Add_Click({
         if ($allRulesAct.Count -gt 0 -and $activeRules.Count -gt 1) {
             [void](Show-AppMessage (Get-LocText "ErrAllRatiosWithOthers") (Get-LocText "ErrorTitle") "OK" "Error"); return
         }
-        $skipDimCheck = ($allRulesAct.Count -eq 1 -and (-not $useRatioPrefix))
+        if ($allRulesAct.Count -eq 1) { $rulesNeedRatio = $false }
     }
+    $needDims = ($rulesNeedRatio -or $useRatioPrefix -or $needOrient)
+    $skipDimCheck = (-not $needDims -and (-not $needDate))   # nothing has to be read from the files
 
     $incSub = ($chkSubfolders.Checked -or $eachSubMode)
-    $scanKey = "$sourceDir|$incSub|$eachSubMode|$isRenameOnly"
-    if ($scanKey -ne $script:LastScannedKey) { Invoke-ScanFolderTypes; $script:StartAfterScan = $true; return }
+    if ((Get-ScanKey) -ne $script:LastScannedKey) { Invoke-ScanFolderTypes; $script:StartAfterScan = $true; return }
 
     if ($script:TypeCheckBoxes.Count -eq 0) {
         [void](Show-AppMessage (Get-LocText "ErrNoSupportedPhotos") (Get-LocText "DoneTitle") "OK" "Information"); return
@@ -83,7 +88,7 @@ $btnAction.Add_Click({
     $script:CancelRequested = $false; Set-RunningUI $true
     try {
         $lblStatus.Text = (Get-LocText "StatusSearching"); $progressBar.Value = 0; [System.Windows.Forms.Application]::DoEvents()
-        $skipPaths = if ($isRenameOnly) { @() } else { Get-SkipTargetPaths $targetRoot }
+        $skipFilter = if ($incSub) { Get-SkipFilter $sourceDir $targetRoot } else { $null }
 
         $imageFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
         $opt = if ($incSub) { [System.IO.SearchOption]::AllDirectories } else { [System.IO.SearchOption]::TopDirectoryOnly }
@@ -93,18 +98,7 @@ $btnAction.Add_Click({
                 $ext = [System.IO.Path]::GetExtension($filePath).ToLowerInvariant()
                 if ($allowedExts -contains $ext) {
                     if ($incSub -and (Test-InBackupDir ([System.IO.Path]::GetDirectoryName($filePath)))) { continue }
-                    if ($incSub -and $skipPaths.Count -gt 0) {
-                        $pDir = [System.IO.Path]::GetDirectoryName($filePath)
-                        if ($eachSubMode) {
-                            $parentLeaf = [System.IO.Path]::GetFileName($pDir).ToLowerInvariant()
-                            if ($skipPaths -contains $parentLeaf) { continue }
-                        } else {
-                            $dirNorm = ($pDir.TrimEnd('\') + '\').ToLowerInvariant()
-                            $skipIt = $false
-                            foreach ($sp in $skipPaths) { if ($dirNorm.StartsWith($sp)) { $skipIt = $true; break } }
-                            if ($skipIt) { continue }
-                        }
-                    }
+                    if (Test-SkipDir ([System.IO.Path]::GetDirectoryName($filePath)) $skipFilter) { continue }
                     $imageFiles.Add([System.IO.FileInfo]::new($filePath))
                 }
             }
@@ -127,21 +121,25 @@ $btnAction.Add_Click({
             if ($script:CancelRequested) { break }
             $file = $imageFiles[$idx]; $progressBar.Value = $idx + 1
 
-            $chosen = $null; $ratio = 0.0
+            $chosen = $null; $ratio = 0.0; $orient = ""; $date = ""
             if ($skipDimCheck) {
                 $lblStatus.Text = (Get-LocText "StatusPreparing" ($idx+1) $imageFiles.Count $file.Name)
-                $chosen = $activeRules[0]
             } else {
                 $lblStatus.Text = (Get-LocText "StatusAnalyzing" ($idx+1) $imageFiles.Count $file.Name) + (Format-Eta $swAnalyze $idx $imageFiles.Count)
-                try {
-                    $dims = Get-DimsCached $file
-                    $w = $dims[0]; $h = $dims[1]
-                } catch { $errCnt++; Write-ErrorLog "Read error '$($file.FullName)': $($_.Exception.Message)"; continue }
-
-                if ($w -le 0 -or $h -le 0) { $errCnt++; Write-ErrorLog "Invalid image dimensions '$($file.FullName)'"; continue }
-                $ratio = [Math]::Max($w, $h) / [Math]::Min($w, $h)
-
-                if (-not $isRenameOnly) {
+                $w = 0.0; $h = 0.0; $readErr = ""
+                try { $inf = Get-ImageInfoCached $file; $w = $inf.W; $h = $inf.H; $date = $inf.Date } catch { $readErr = $_.Exception.Message }
+                if (-not $date) { $date = Get-DateFromName $file.Name }
+                # An unreadable photo can still be sorted by the date in its name
+                if ($readErr -and ($needDims -or (-not $date))) { $errCnt++; Write-ErrorLog "Read error '$($file.FullName)': $readErr"; continue }
+                if ($needDims) {
+                    if ($w -le 0 -or $h -le 0) { $errCnt++; Write-ErrorLog "Invalid image dimensions '$($file.FullName)'"; continue }
+                    $ratio = [Math]::Max($w, $h) / [Math]::Min($w, $h)
+                    $orient = Get-OrientationKey $w $h
+                }
+            }
+            if ($useRules) {
+                if (-not $rulesNeedRatio) { $chosen = $activeRules[0] }
+                else {
                     $hitRules = @($activeRules | Where-Object { Test-RuleMatch $_ $ratio })
                     if ($hitRules.Count -eq 0) { $gapPhotos.Add([PSCustomObject]@{ Name=$file.Name; Ratio=$ratio; Dim="$([int]$w)x$([int]$h)" }); continue }
                     $chosen = $hitRules[0]
@@ -173,7 +171,8 @@ $btnAction.Add_Click({
                 $tfn = (Get-LocText "LabelCurrentFolder")
                 $destDir = $file.DirectoryName
             } else {
-                $tfn = $chosen.TargetFolder.Trim()
+                $ruleFolder = if ($null -ne $chosen) { $chosen.TargetFolder } else { "" }
+                $tfn = if ($noSubMode) { Get-LocText "LabelDirect" } else { Get-LevelPath $ruleFolder $orient $date $file.Extension }
                 $destDir = if ($eachSubMode) {
                     Join-Path $file.DirectoryName $tfn
                 } elseif ($noSubMode) {
@@ -192,7 +191,9 @@ $btnAction.Add_Click({
                 continue
             }
 
-            $rawPlan.Add([PSCustomObject]@{ SourceFile=$file; TargetFolderName=$tfn; DestDir=$destDir; DestPath=$destPath; TargetFileName=$targetFileName; ChangedPrefixInfo=$changedPrefixInfo })
+            $ruleFolderForPlan = if ($null -ne $chosen) { $chosen.TargetFolder } else { "" }
+            $dimTxt = if ($needDims) { "$([int]$w)x$([int]$h)" } else { "" }
+            $rawPlan.Add([PSCustomObject]@{ SourceFile=$file; TargetFolderName=$tfn; DestDir=$destDir; DestPath=$destPath; TargetFileName=$targetFileName; ChangedPrefixInfo=$changedPrefixInfo; NoDate=($needDate -and -not $date); RuleFolder=$ruleFolderForPlan; Orientation=$orient; Date=$date; Dim=$dimTxt; Ratio=$ratio })
         }
 
         if ($script:CancelRequested) { $lblStatus.Text = (Get-LocText "StatusStoppedBeforeExec"); return }
@@ -225,9 +226,19 @@ $btnAction.Add_Click({
             if ($prefixAct -eq "Cancel") { $lblStatus.Text = (Get-LocText "StatusCanceledUser"); return }
         }
 
+        $squareAct = "Square"
+        $squareItems = @($rawPlan | Where-Object { $needOrient -and $_.Orientation -eq "Square" })
+        if ($squareItems.Count -gt 0) {
+            $hasSecondLevel = (@(Get-ActiveSortLevels | Where-Object { $_ -ne "orientation" }).Count -gt 0)
+            $squareAct = Show-SquareOrientationDialog $form $squareItems $hasSecondLevel
+            if ($squareAct -eq "Cancel") { $lblStatus.Text = (Get-LocText "StatusCanceledUser"); return }
+        }
+
         $plan = New-Object System.Collections.Generic.List[object]
         $dups = New-Object System.Collections.Generic.List[object]
         $planned = @{}
+        $skippedSquareCnt = 0
+        $sameNameCnt = 0; $skipDup = 0; $existingCnt = 0
 
         foreach ($rp in $rawPlan) {
             if ($prefixAct -eq "Keep" -and $null -ne $rp.ChangedPrefixInfo) {
@@ -239,11 +250,36 @@ $btnAction.Add_Click({
                 }
             }
 
-            $dk = $rp.DestPath.ToLowerInvariant(); $exDisk = Test-Path -LiteralPath $rp.DestPath; $exBatch = $planned.ContainsKey($dk)
-            if ($exDisk -or $exBatch) {
-                $reasonTxt = if ($exDisk) { Get-LocText "DupReasonDisk" } else { Get-LocText "DupReasonBatch" }
-                $dups.Add([PSCustomObject]@{ SourceName=$rp.TargetFileName; TargetFolderName=$rp.TargetFolderName; Reason=$reasonTxt })
+            if ($needOrient -and $rp.Orientation -eq "Square" -and $squareAct -ne "Square") {
+                if ($squareAct -eq "Skip") {
+                    $skippedSquareCnt++
+                    continue
+                }
+                $newOrient = if ($squareAct -eq "NoOrient") { "" } else { $squareAct }
+                $newTfn = Get-LevelPath $rp.RuleFolder $newOrient $rp.Date $rp.SourceFile.Extension
+                $newDestDir = if ($eachSubMode) {
+                    if ($newTfn) { Join-Path $rp.SourceFile.DirectoryName $newTfn } else { $rp.SourceFile.DirectoryName }
+                } else {
+                    if ($newTfn) { Join-Path $targetRoot $newTfn } else { $targetRoot }
+                }
+                $newDestPath = Join-Path $newDestDir $rp.TargetFileName
+                if ($newDestPath.Length -ge 259) {
+                    $errCnt++; Write-ErrorLog "Target path too long ($($newDestPath.Length) chars): '$newDestPath'"; continue
+                }
+                $rp.TargetFolderName = if ($newTfn) { $newTfn } else { Get-LocText "LabelDirect" }
+                $rp.DestDir = $newDestDir
+                $rp.DestPath = $newDestPath
+                if ($rp.SourceFile.FullName.Equals($rp.DestPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $alreadyOkCnt++
+                    continue
+                }
             }
+
+            $dk = $rp.DestPath.ToLowerInvariant(); $exDisk = Test-Path -LiteralPath $rp.DestPath; $exBatch = $planned.ContainsKey($dk)
+            # Only files that really are in the target need a decision. Photos of this run that share a name
+            # (from different subfolders) never replace each other, they simply get a number.
+            if ($exDisk) { $dups.Add([PSCustomObject]@{ Item=$rp; SourceName=$rp.TargetFileName; TargetFolderName=$rp.TargetFolderName; InBatch=$exBatch }) }
+            elseif ($exBatch) { $sameNameCnt++ }
             $planned[$dk] = $true
             $plan.Add($rp)
         }
@@ -258,6 +294,21 @@ $btnAction.Add_Click({
         if ($dups.Count -gt 0) {
             $dupAct = Show-DuplicateDialog $form $dups
             if ($dupAct -eq "Cancel") { $lblStatus.Text = (Get-LocText "StatusCanceledUser"); return }
+            $existingCnt = $dups.Count
+            if ($dupAct -eq "Skip") {
+                # Left out now, so the confirmation shows what will really be done
+                foreach ($d in $dups) { [void]$plan.Remove($d.Item) }
+                $skipDup = $dups.Count
+                if ($plan.Count -eq 0) {
+                    [void](Show-AppMessage (Get-LocText "MsgAllAlreadyInTarget") (Get-LocText "DoneTitle") "OK" "Information")
+                    $lblStatus.Text = (Get-LocText "StatusNothingToDo")
+                    return
+                }
+            } elseif ($dupAct -eq "Overwrite") {
+                # The existing file is replaced once, further photos with the same name get a number
+                $again = @($dups | Where-Object { $_.InBatch }).Count
+                $existingCnt -= $again; $sameNameCnt += $again
+            }
         }
 
         # --- Confirmation Before Execution ---
@@ -305,16 +356,20 @@ $btnAction.Add_Click({
 
         [void]$rtf.Append("\pard\li240\ri240\sb200\sa80\f1\fs23\cf2\b " + (ConvertTo-RtfText ((Get-LocText "ConfirmBreakdown").Trim().TrimEnd(':'))) + "\b0\par")
         foreach ($k in ($planByFolder.Keys | Sort-Object)) {
-            [void]$rtf.Append("\pard\li600\ri240\sa40\tqr\tx3000\tx3300\f0\fs21\cf2\bullet\cf1  " + (ConvertTo-RtfText $k) + "\tab\cf5\b " + (ConvertTo-RtfText (Format-PhotoCount $planByFolder[$k])) + "\b0\par")
+            [void]$rtf.Append("\pard\li600\ri240\sa40\tx5400\f0\fs21\cf2\bullet\cf1  " + (ConvertTo-RtfText $k) + "\tab\cf5\b " + (ConvertTo-RtfText (Format-PhotoCount $planByFolder[$k])) + "\b0\par")
         }
 
         $notes = New-Object System.Collections.Generic.List[string]
         if ($alreadyOkCnt -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmAlreadyOk" $alreadyOkCnt) 1)) }
         if ($gapPhotos.Count -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmOutOfRules" $gapPhotos.Count) 4)) }
+        $noDateCnt = if ($needDate) { @($plan | Where-Object { $_.NoDate }).Count } else { 0 }
+        if ($noDateCnt -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmNoDate" $noDateCnt) 4)) }
         if ($dups.Count -gt 0) {
             $dupActText = switch ($dupAct) { "Skip" { Get-LocText "BtnDupSkip" } "Overwrite" { Get-LocText "BtnDupOverwrite" } default { Get-LocText "BtnDupRename" } }
-            [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmDuplicates" $dups.Count $dupActText) 4))
+            [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmDuplicates" $existingCnt $dupActText) 4))
         }
+        if ($sameNameCnt -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmSameNames" $sameNameCnt) 1)) }
+        if ($isMove -or $isRenameOnly) { [void]$notes.Add("\pard\li240\ri240\sb80\sa60\f0\fs19\cf3 " + (ConvertTo-RtfText (Get-LocText "ConfirmCatalogNote")) + "\par") }
         if ($notes.Count -gt 0) {
             [void]$rtf.Append("\pard\sa120\par")
             foreach ($n in $notes) { [void]$rtf.Append($n) }
@@ -384,11 +439,46 @@ $btnAction.Add_Click({
         }
 
         $progressBar.Maximum = [Math]::Max(1, $plan.Count); $progressBar.Value = 0
-        $counts = @{}; $procCnt = 0; $skipDup = 0; $renDup = 0; $overwrittenCnt = 0
+        $counts = @{}; $procCnt = 0; $renDup = 0; $overwrittenCnt = 0
         $isMoveOrRename = ($isMove -or $isRenameOnly)
         $progVerb = if ($isRenameOnly) { Get-LocText "ProgRenaming" } elseif ($isMove) { Get-LocText "ProgMoving" } else { Get-LocText "ProgCopying" }
         $swExec = [System.Diagnostics.Stopwatch]::StartNew()
 
+        # Copies or moves one file; with $Overwrite the replaced file is not destroyed: it is moved into a hidden
+        # backup folder next to it (same drive = instant), Undo puts it back, the next action sends it to the Recycle Bin.
+        $transfer = {
+            param([string]$From, [string]$To, [bool]$Overwrite)
+            $backupPath = ""
+            if ($Overwrite) {
+                $bRoot = Join-Path ([System.IO.Path]::GetDirectoryName($To)) $BackupDirName
+                $bDir = Join-Path $bRoot $backupStamp
+                if (-not [System.IO.Directory]::Exists($bRoot)) {
+                    $bInfo = [System.IO.Directory]::CreateDirectory($bRoot)
+                    $bInfo.Attributes = $bInfo.Attributes -bor [System.IO.FileAttributes]::Hidden
+                }
+                if (-not [System.IO.Directory]::Exists($bDir)) { [void][System.IO.Directory]::CreateDirectory($bDir) }
+                $backupPath = Get-UniqueFilePath (Join-Path $bDir ([System.IO.Path]::GetFileName($To)))
+                [System.IO.File]::Move($To, $backupPath)
+            }
+            try {
+                if ($isMoveOrRename) { Move-Item -LiteralPath $From -Destination $To -ErrorAction Stop }
+                else { Copy-Item -LiteralPath $From -Destination $To -ErrorAction Stop }
+            } catch {
+                # Put the original back if the new file could not take its place
+                if ($backupPath -and (Test-Path -LiteralPath $backupPath) -and -not (Test-Path -LiteralPath $To)) {
+                    try { [System.IO.File]::Move($backupPath, $To); Remove-EmptyBackupDirs $backupPath } catch {}
+                }
+                throw
+            }
+            $destInfo = [System.IO.FileInfo]::new($To)
+            [void]$executedOps.Add([PSCustomObject]@{
+                Source=$From; Destination=$To; Overwritten=$Overwrite; BackupPath=$backupPath
+                DestSize=$destInfo.Length; DestTicks=$destInfo.LastWriteTimeUtc.Ticks
+            })
+            [void]$writtenThisRun.Add($To)
+        }
+
+        $sidecarCnt = 0
         for ($idx = 0; $idx -lt $plan.Count; $idx++) {
             [System.Windows.Forms.Application]::DoEvents()
             if ($script:CancelRequested) { break }
@@ -399,49 +489,31 @@ $btnAction.Add_Click({
             $finalDest = $it.DestPath
             $doOverwrite = $false
             if (Test-Path -LiteralPath $finalDest) {
-                if ($dupAct -eq "Skip") { $skipDup++; continue }
-                # A file written earlier in this same run is never overwritten (two photos with the same
-                # name would otherwise destroy each other) - it always gets a unique name instead.
+                # A file written earlier in this same run is never overwritten or a reason to skip (two photos
+                # with the same name are two photos) - the next one always gets a unique name instead.
+                if ($dupAct -eq "Skip" -and -not $writtenThisRun.Contains($finalDest)) { $skipDup++; continue }
                 if ($dupAct -eq "Rename" -or $writtenThisRun.Contains($finalDest)) { $finalDest = Get-UniqueFilePath $finalDest; $renDup++ }
                 else { $doOverwrite = $true }
             }
 
-            $backupPath = ""
             try {
+                $sidecars = @(Get-SidecarFiles $it.SourceFile)   # found before the photo moves away
                 if (-not $eachSubMode -and (-not $isRenameOnly)) { New-DirectoryTracked $targetRoot $createdDirs }
                 New-DirectoryTracked $it.DestDir $createdDirs
+                & $transfer $it.SourceFile.FullName $finalDest $doOverwrite
 
-                if ($doOverwrite) {
-                    # The replaced file is not destroyed: it is moved into a hidden backup folder next to it
-                    # (same drive = instant), Undo puts it back, the next action sends it to the Recycle Bin.
-                    $bRoot = Join-Path ([System.IO.Path]::GetDirectoryName($finalDest)) $BackupDirName
-                    $bDir = Join-Path $bRoot $backupStamp
-                    if (-not [System.IO.Directory]::Exists($bRoot)) {
-                        $bInfo = [System.IO.Directory]::CreateDirectory($bRoot)
-                        $bInfo.Attributes = $bInfo.Attributes -bor [System.IO.FileAttributes]::Hidden
-                    }
-                    if (-not [System.IO.Directory]::Exists($bDir)) { [void][System.IO.Directory]::CreateDirectory($bDir) }
-                    $backupPath = Get-UniqueFilePath (Join-Path $bDir ([System.IO.Path]::GetFileName($finalDest)))
-                    [System.IO.File]::Move($finalDest, $backupPath)
+                # Edits saved next to the photo (.xmp) go with it under the same name
+                foreach ($sc in $sidecars) {
+                    $scDest = if ($sc.FullName) { $finalDest + $sc.Ext } else { [System.IO.Path]::ChangeExtension($finalDest, $null).TrimEnd('.') + $sc.Ext }
+                    try {
+                        $scOver = $false
+                        if (Test-Path -LiteralPath $scDest) {
+                            if ($dupAct -eq "Overwrite" -and -not $writtenThisRun.Contains($scDest)) { $scOver = $true } else { $scDest = Get-UniqueFilePath $scDest }
+                        }
+                        & $transfer $sc.Path $scDest $scOver
+                        $sidecarCnt++
+                    } catch { $errCnt++; Write-ErrorLog "Sidecar error '$($sc.Path)' -> '$scDest': $($_.Exception.Message)" }
                 }
-
-                try {
-                    if ($isMoveOrRename) { Move-Item -LiteralPath $it.SourceFile.FullName -Destination $finalDest -ErrorAction Stop }
-                    else { Copy-Item -LiteralPath $it.SourceFile.FullName -Destination $finalDest -ErrorAction Stop }
-                } catch {
-                    # Put the original back if the new file could not take its place
-                    if ($backupPath -and (Test-Path -LiteralPath $backupPath) -and -not (Test-Path -LiteralPath $finalDest)) {
-                        try { [System.IO.File]::Move($backupPath, $finalDest); Remove-EmptyBackupDirs $backupPath } catch {}
-                    }
-                    throw
-                }
-
-                $destInfo = [System.IO.FileInfo]::new($finalDest)
-                [void]$executedOps.Add([PSCustomObject]@{
-                    Source=$it.SourceFile.FullName; Destination=$finalDest; Overwritten=$doOverwrite; BackupPath=$backupPath
-                    DestSize=$destInfo.Length; DestTicks=$destInfo.LastWriteTimeUtc.Ticks
-                })
-                [void]$writtenThisRun.Add($finalDest)
                 $procCnt++
                 if ($doOverwrite) { $overwrittenCnt++ }
                 if (($executedOps.Count % 20) -eq 0) { [void](& $saveUndo) }
@@ -468,7 +540,9 @@ $btnAction.Add_Click({
         [void]$sb.AppendLine((Get-LocText "StatFilesFound" $imageFiles.Count))
         [void]$sb.AppendLine((Get-LocText "SumProcessed" $procCnt))
         if ($alreadyOkCnt -gt 0)    { [void]$sb.AppendLine((Get-LocText "ConfirmAlreadyOk" $alreadyOkCnt).TrimStart("`r", "`n")) }
+        if ($sidecarCnt -gt 0)      { [void]$sb.AppendLine((Get-LocText "SumSidecars" $sidecarCnt)) }
         if ($skipDup -gt 0)         { [void]$sb.AppendLine((Get-LocText "SumSkippedDup" $skipDup)) }
+        if ($skippedSquareCnt -gt 0){ [void]$sb.AppendLine((Get-LocText "SumSkippedSquares" $skippedSquareCnt)) }
         if ($renDup -gt 0)          { [void]$sb.AppendLine((Get-LocText "SumRenamedDup" $renDup)) }
         if ($overwrittenCnt -gt 0)  { [void]$sb.AppendLine((Get-LocText "SumOverwrittenBackup" $overwrittenCnt)) }
         if ($gapPhotos.Count -gt 0) { [void]$sb.AppendLine((Get-LocText "StatOutOfRules" $gapPhotos.Count)) }

@@ -359,7 +359,7 @@ function Show-RuleDialog($Owner, $ExistingRule = $null) {
         $txtV1.Text = if ($ExistingRule.Op1 -eq "none") { "" } elseif (-not [string]::IsNullOrWhiteSpace($ExistingRule.Expr1)) { $ExistingRule.Expr1 } else { Format-Num $ExistingRule.Val1 }
         $cmbOp2.SelectedItem = if ($ExistingRule.Op2 -eq "none") { $noLimLabel } else { $ExistingRule.Op2 }
         $txtV2.Text = if ($ExistingRule.Op2 -eq "none") { "" } elseif (-not [string]::IsNullOrWhiteSpace($ExistingRule.Expr2)) { $ExistingRule.Expr2 } else { Format-Num $ExistingRule.Val2 }
-    } else { $cmbOp1.SelectedItem=">"; $txtV1.Text="16:9"; $cmbOp2.SelectedItem="<="; $txtV2.Text="20:9" }
+    } else { $cmbOp1.SelectedItem="="; $txtV1.Text="16:9"; $cmbOp2.SelectedItem=$noLimLabel; $txtV2.Text="" }
 
     $lblPreview = New-Object System.Windows.Forms.Label -Property @{ Location="15,148"; Size="470,44"; Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold) }
     $lDest = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "RuleTargetSubfolder"); Location="15,204"; Size="125,22"; ForeColor=$script:Theme.TextPrimary }
@@ -536,7 +536,7 @@ function Show-DuplicateDialog($Owner, $DuplicateItems) {
         Location="15,62"; Size="655,270"; Multiline=$true; ReadOnly=$true; ScrollBars="Both"; WordWrap=$false; TabStop=$false
         BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
     }
-    $txt.Text = ($DuplicateItems | ForEach-Object { "$($_.SourceName)  --->  $($_.TargetFolderName)\$($_.SourceName)  [$($_.Reason)]" }) -join "`r`n"
+    $txt.Text = ($DuplicateItems | ForEach-Object { "$($_.SourceName)  --->  $($_.TargetFolderName)\$($_.SourceName)" }) -join "`r`n"
     
     $bRen = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnDupRename"); Location="15,348"; Size="170,36"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText; DialogResult="Yes" }
     $bRen.FlatAppearance.BorderSize = 0
@@ -583,6 +583,64 @@ function Show-ChangedPrefixDialog($Owner, $ChangedItems) {
     $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $bRep })
     $res = $dlg.ShowDialog($Owner); $dlg.Dispose()
     switch ($res) { ([System.Windows.Forms.DialogResult]::Yes) { "Replace" } ([System.Windows.Forms.DialogResult]::No) { "Keep" } default { "Cancel" } }
+}
+
+function Show-SquareOrientationDialog($Owner, $SquareItems, [bool]$HasSecondLevel = $false) {
+    $fSquare = Get-LocText "FolderSquare"
+    $fLand   = Get-LocText "FolderLandscape"
+    $fPort   = Get-LocText "FolderPortrait"
+
+    $dlg = New-Object System.Windows.Forms.Form -Property @{
+        Text=(Get-LocText "SquareDlgTitle" $SquareItems.Count); Size="700,455"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+        BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
+    }
+    Set-DialogDarkTitle $dlg
+
+    $lbl = New-Object System.Windows.Forms.Label -Property @{
+        Location="15,15"; Size="655,44"; Text=(Get-LocText $(if ($HasSecondLevel) { "SquareDlgPrompt" } else { "SquareDlgPromptOne" }) $fSquare $fLand $fPort); ForeColor=$script:Theme.TextPrimary
+    }
+    $txt = New-Object System.Windows.Forms.TextBox -Property @{
+        Location="15,64"; Size="655,245"; Multiline=$true; ReadOnly=$true; ScrollBars="Both"; WordWrap=$false; TabStop=$false
+        BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
+    }
+    $txt.Text = ($SquareItems | ForEach-Object {
+        $ratioTxt = Format-Decimal $_.Ratio "0.00"
+        "$($_.TargetFileName)  [$($_.Dim), $ratioTxt]  --->  $($_.TargetFolderName)"
+    }) -join "`r`n"
+
+    $script:SquareActChoice = "Cancel"
+    $bKeep = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSquareKeep" $fSquare); Location="15,322"; Size="205,34"; FlatStyle="Flat"; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText }
+    $bKeep.FlatAppearance.BorderSize = 0
+    $bKeep.Add_Click({ $script:SquareActChoice = "Square"; $dlg.DialogResult = "OK"; $dlg.Close() })
+
+    $bLand = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSquareInto" $fLand); Location="230,322"; Size="140,34"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bLand.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    $bLand.Add_Click({ $script:SquareActChoice = "Landscape"; $dlg.DialogResult = "OK"; $dlg.Close() })
+
+    $bPort = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSquareInto" $fPort); Location="380,322"; Size="140,34"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bPort.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    $bPort.Add_Click({ $script:SquareActChoice = "Portrait"; $dlg.DialogResult = "OK"; $dlg.Close() })
+
+    $bCan = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancelAction"); Location="540,368"; Size="130,34"; DialogResult="Cancel"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bCan.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+
+    $bSkip = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSquareSkip"); Location="15,368"; Size="205,34"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bSkip.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+    $bSkip.Add_Click({ $script:SquareActChoice = "Skip"; $dlg.DialogResult = "OK"; $dlg.Close() })
+
+    $dlg.Controls.AddRange(@($lbl,$txt,$bKeep,$bLand,$bPort,$bSkip,$bCan))
+    if ($HasSecondLevel) {
+        $bNoOrient = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnSquareNoOrient"); Location="230,368"; Size="290,34"; FlatStyle="Flat"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+        $bNoOrient.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
+        $bNoOrient.Add_Click({ $script:SquareActChoice = "NoOrient"; $dlg.DialogResult = "OK"; $dlg.Close() })
+        $dlg.Controls.Add($bNoOrient)
+    }
+
+    $dlg.AcceptButton = $bKeep; $dlg.CancelButton = $bCan
+    $dlg.Add_Shown({ Clear-DialogTextSelection $dlg $bKeep })
+    $res = $dlg.ShowDialog($Owner); $dlg.Dispose()
+    if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return "Cancel" }
+    return $script:SquareActChoice
 }
 
 function Show-SummaryDialog($Owner, [string]$SummaryText, [int]$ErrorCount, [bool]$HasAnomaliesInRun, [string]$Title = "") {

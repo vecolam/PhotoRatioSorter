@@ -19,7 +19,7 @@ public static class Win32Dwm {
 }
 
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.2.0"
+$AppVersion = "2.3.0"
 $AppAuthor  = "vecolam"
 $AppReleasesUrl = "https://github.com/vecolam/PhotoRatioSorter/releases"
 

@@ -17,6 +17,7 @@ $deferTimer.Add_Tick({
         "RenameFolder" { Invoke-RenameFolder $pa.Folder }
         "CleanFolders" { Remove-UnusedPoolFolders }
         "Source"       { Set-SourceFolder $pa.Path }
+        "PickTarget"   { Select-TargetFolder }
     }
 })
 function Invoke-Later($Action) { $script:PendingAction = $Action; $deferTimer.Stop(); $deferTimer.Start() }
@@ -56,11 +57,11 @@ function Set-PathBoxDisplay([string]$FullPath, [bool]$IsSource, [bool]$StoreTarg
     try {
         if ($IsSource) {
             $script:SourcePathFull = $clean
-            $txtSource.Text = if ($txtSource.Focused) { $clean } else { Format-ShortPath $clean 62 }
+            $txtSource.Text = if ($txtSource.Focused) { $clean } else { Format-ShortPath $clean 34 }
             $toolTip.SetToolTip($txtSource, $(if ($clean) { $clean } else { Get-LocText "TipSourceDrop" }))
         } else {
             if ($StoreTarget) { $script:TargetPathFull = $clean }
-            $txtTarget.Text = if ($txtTarget.Focused) { $clean } else { Format-ShortPath $clean 62 }
+            $txtTarget.Text = if ($txtTarget.Focused) { $clean } else { Format-ShortPath $clean 34 }
             $toolTip.SetToolTip($txtTarget, $clean)
         }
     } finally { $script:IsFormattingPath = $false }
@@ -105,7 +106,7 @@ $script:DragDropHandler = {
     if ($script:IsRunning) { return }
     $p = Get-DroppedFolder $e
     if ($null -eq $p) { return }
-    if (($s -eq $txtTarget -or $s -eq $btnBrowseTarget -or $s -eq $chkNoSubfolders) -and $rdoDestCustom.Checked -and (-not $rdoRenameOnly.Checked)) {
+    if (($s -eq $txtTarget -or $s -eq $fldTarget -or $s -eq $btnBrowseTarget -or $s -eq $chkNoSubfolders) -and $rdoDestCustom.Checked -and (-not $rdoRenameOnly.Checked)) {
         Set-PathBoxDisplay $p $false; Refresh-FolderUI; Request-DelayedSaveConfig
     } else {
         Set-SourceFolder $p
@@ -128,6 +129,7 @@ function Update-UndoButton {
             if (-not [string]::IsNullOrWhiteSpace($rawUndo)) {
                 $u = $rawUndo | ConvertFrom-Json
                 $opsCnt = if ($null -ne $u.Operations) { @($u.Operations).Count } else { 0 }
+                $photoCnt = @($u.Operations | Where-Object { $null -ne $_ -and [string]$_.Destination -notmatch '\.xmp$' }).Count   # .xmp files are not photos
                 $dirCnt = if ($null -ne $u.CreatedFolders) { @($u.CreatedFolders).Count } else { 0 }
                 if ($null -ne $u -and ($opsCnt -gt 0 -or $dirCnt -gt 0)) {
                     $hasUndo = $true
@@ -136,7 +138,7 @@ function Update-UndoButton {
                     $dt = [datetime]::MinValue
                     if ([datetime]::TryParseExact($whenTxt, "dd.MM.yyyy HH:mm:ss", $InvCulture, [System.Globalization.DateTimeStyles]::None, [ref]$dt)) { $whenTxt = $dt.ToString("d.M. HH:mm", $InvCulture) }
                     $whatKey = switch ([string]$u.Mode) { "Move" { "UndoWhatMove" } "Rename" { "UndoWhatRename" } default { "UndoWhatCopy" } }
-                    $label = Get-LocText "BtnUndoDetail" (Get-LocText $whatKey) $whenTxt (Format-PhotoCount $opsCnt)
+                    $label = Get-LocText "BtnUndoDetail" (Get-LocText $whatKey) $whenTxt (Format-PhotoCount $(if ($photoCnt -gt 0) { $photoCnt } else { $opsCnt }))
                 }
             }
         } catch {
@@ -144,31 +146,67 @@ function Update-UndoButton {
         }
     }
     $btnUndo.Text = $label
-    $btnUndo.Enabled = ($hasUndo -and (-not $script:IsRunning))
+    $btnUndo.Enabled = ($hasUndo -and (-not $script:IsRunning)); $btnUndo.Visible = $hasUndo
 }
 
-function Get-SkipTargetPaths([string]$TargetRoot) {
-    if ($rdoRenameOnly.Checked) { return @() }
-    if ([string]::IsNullOrWhiteSpace($TargetRoot)) { return @() }
-    if ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked) {
-        return @(($TargetRoot.TrimEnd('\') + '\').ToLowerInvariant())
+# Folders with already sorted photos are not sorted again: @{ Root; Pattern } - a folder is skipped when its path
+# relative to Root matches Pattern. Only whole level paths count: with "ratio, then month" the photos lying
+# directly in "Panorama" are still sorted into months. $null = nothing to skip.
+function Get-SkipFilter([string]$SourceDir, [string]$TargetRoot) {
+    if ($rdoRenameOnly.Checked) { return $null }
+    $each = $rdoDestEachSub.Checked
+    if (-not $each -and [string]::IsNullOrWhiteSpace($TargetRoot)) { return $null }
+    if ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked) { return @{ Root=$TargetRoot.TrimEnd('\'); Pattern='^' } }
+
+    $levels = @()
+    foreach ($lv in (Get-ActiveSortLevels)) {
+        switch ($lv) {
+            "ratio" {
+                $names = @($script:Rules | Where-Object { $_.Active } | ForEach-Object { [regex]::Escape($_.TargetFolder.Trim()) } | Select-Object -Unique)
+                if ($names.Count -eq 0) { return $null }
+                $levels += "(?:" + ($names -join "|") + ")"
+            }
+            "date" {
+                $rx = switch ($script:DateFormat) { "y" { '\d{4}' } "m" { '\d{4}-\d\d' } "d" { '\d{4}-\d\d-\d\d' } "yd" { '\d{4}\\\d{4}-\d\d-\d\d' } default { '\d{4}\\\d{4}-\d\d' } }
+                $levels += "(?:$rx|" + [regex]::Escape((Get-LocText "FolderNoDate")) + ")"
+            }
+            "orientation" { $levels += "(?:" + ((@("Portrait", "Landscape", "Square") | ForEach-Object { [regex]::Escape((Get-LocText "Folder$_")) }) -join "|") + ")" }
+            "type" { $levels += "(?:" + (($SupportedExtensions | ForEach-Object { [regex]::Escape($_.TrimStart('.').ToUpperInvariant()) }) -join "|") + ")" }
+        }
     }
-    $activeRules = @($script:Rules | Where-Object { $_.Active })
-    if ($activeRules.Count -eq 0) { return @() }
-    if ($rdoDestEachSub.Checked) {
-        return @($activeRules | ForEach-Object { $_.TargetFolder.Trim().ToLowerInvariant() } | Select-Object -Unique)
-    }
-    return @($activeRules | ForEach-Object { ((Join-Path $TargetRoot $_.TargetFolder.Trim()).TrimEnd('\') + '\').ToLowerInvariant() } | Select-Object -Unique)
+    $p = $levels -join '\\'
+    if ($each) { return @{ Root=$SourceDir.TrimEnd('\'); Pattern="(?:^|\\)$p$" } }
+    return @{ Root=$TargetRoot.TrimEnd('\'); Pattern="^$p(?:\\|$)" }
+}
+
+# Self-contained: also used by the background scan
+function Test-SkipDir([string]$Dir, $Filter) {
+    if ($null -eq $Filter) { return $false }
+    $d = $Dir.TrimEnd('\'); $root = [string]$Filter.Root
+    if ($d.Equals($root, [System.StringComparison]::OrdinalIgnoreCase)) { $rel = "" }
+    elseif ($d.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) { $rel = $d.Substring($root.Length + 1) }
+    else { return $false }
+    return [regex]::IsMatch($rel, [string]$Filter.Pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+}
+
+# Everything that decides which files are found: a different key = the folder must be scanned again
+function Get-ScanKey {
+    $src = Get-CurrentSourcePath
+    $each = ($rdoDestEachSub.Checked -and (-not $rdoRenameOnly.Checked))
+    $incSub = ($chkSubfolders.Checked -or $each)
+    $key = "$src|$incSub|$each|$($rdoRenameOnly.Checked)"
+    if ($incSub) { $flt = Get-SkipFilter $src (Get-CurrentTargetPath); if ($null -ne $flt) { $key += "|$($flt.Root)|$($flt.Pattern)" } }
+    return $key
 }
 
 # ==============================================================================
-# Background folder scan: 1) file types, 2) image sizes (for the counts per rule)
+# Background folder scan: 1) file types, 2) image sizes and dates (for the counts and the folder preview)
 # ==============================================================================
 $script:ScanSync = $null
 $script:ScanRunspace = $null
 $script:ScanTypesShown = $false
 $script:ScanQuiet = $false
-$script:ScanGroups = $null     # @{ Ext; Ratio (-1 = unreadable); Count } from the last finished scan
+$script:ScanGroups = $null     # @{ Ext; Ratio (-1 = unreadable); Orient; Date; Count; Name } from the last finished scan
 $script:PlanCount = $null
 
 function Show-ScanTypes($ExtCounts) {
@@ -179,7 +217,7 @@ function Show-ScanTypes($ExtCounts) {
         foreach ($ext in ($ExtCounts.Keys | Sort-Object)) {
             $cnt = $ExtCounts[$ext]; $total += $cnt
             $cb = New-Object System.Windows.Forms.CheckBox -Property @{
-                Text="$ext ($cnt)"; Checked=(-not $script:UncheckedExtensions.Contains($ext)); AutoSize=$true; Tag=$ext; Margin="6,4,10,0"
+                Text="$ext ($cnt)"; Checked=(-not $script:UncheckedExtensions.Contains($ext)); AutoSize=$true; Tag=$ext; Margin="10,6,10,2"
                 ForeColor=$script:Theme.TextPrimary
             }
             $cb.Add_CheckedChanged({
@@ -221,7 +259,7 @@ $scanAnimTimer.Add_Tick({
     if (-not $script:ScanAsyncResult.IsCompleted) { return }
     $scanAnimTimer.Stop()
     $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Continuous
-    $progressBar.Value = 0
+    $progressBar.Value = 0; $progressBar.Visible = $false
     try { [void]$script:ScanPowerShell.EndInvoke($script:ScanAsyncResult) } catch { Write-ErrorLog "Async scan error: $($_.Exception.Message)" }
     finally {
         try { $script:ScanPowerShell.Dispose() } catch {}
@@ -235,7 +273,8 @@ $scanAnimTimer.Add_Tick({
     if ($null -ne $sync.Cache) { $script:RatioCache = $sync.Cache }
     $script:ScanGroups = $sync.Groups
     if (-not $script:ScanQuiet) {
-        $lblStatus.Text = if ($total -gt 0) { Get-LocText "ScanDoneSummary" $total @($script:TypeCheckBoxes).Count } else { Get-LocText "ScanEmptyStatus" }
+        # The numbers are in the left column; here only what is not visible there
+        $lblStatus.Text = if ($sync.Skipped -gt 0) { Get-LocText "ScanSkippedSorted" $sync.Skipped } else { "" }
     }
     $script:ScanQuiet = $false
     Update-RuleCounts
@@ -267,7 +306,7 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
     $isRenOnly = $rdoRenameOnly.Checked
     $eachSub = ($rdoDestEachSub.Checked -and (-not $isRenOnly))
     $incSub = ($chkSubfolders.Checked -or $eachSub)
-    $script:LastScannedKey = "$src|$incSub|$eachSub|$isRenOnly"
+    $script:LastScannedKey = Get-ScanKey
 
     foreach ($oldCb in $script:TypeCheckBoxes) {
         $oldExt = [string]$oldCb.Tag
@@ -283,7 +322,7 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
         $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "ScanInvalidPathFlp"); AutoSize=$true; ForeColor=$script:Theme.TextSecondary; Margin="6,6,6,0" }
         $flpFileTypes.Controls.Add($lbl)
         if (-not $Quiet) { $lblStatus.Text = (Get-LocText "StatusReady") }
-        $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Continuous; $progressBar.Value = 0
+        $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Continuous; $progressBar.Value = 0; $progressBar.Visible = $false
         Update-RuleCounts
         return
     }
@@ -293,9 +332,12 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
     $flpFileTypes.Controls.Add($lblSpin)
     $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
     $progressBar.MarqueeAnimationSpeed = 30
+    $progressBar.Visible = $true
 
-    $skipPaths = Get-SkipTargetPaths (Get-CurrentTargetPath)
-    $script:ScanSync = [hashtable]::Synchronized(@{ Phase=1; Total=0; Done=0; Stop=$false; Counts=$null; Groups=$null; Cache=$null })
+    $skipFilter = if ($incSub) { Get-SkipFilter $src (Get-CurrentTargetPath) } else { $null }
+    $fnTexts = @{}
+    foreach ($fn in @("Read-ImageInfo", "Get-DateFromName", "Test-SkipDir")) { $fnTexts[$fn] = (Get-Item -LiteralPath "function:$fn").Definition }
+    $script:ScanSync = [hashtable]::Synchronized(@{ Phase=1; Total=0; Done=0; Stop=$false; Counts=$null; Groups=$null; Cache=$null; Skipped=0 })
 
     # WPF image decoders (HEIC, RAW...) want a single-threaded apartment
     $script:ScanRunspace = [runspacefactory]::CreateRunspace()
@@ -305,8 +347,10 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
     $script:ScanPowerShell = [powershell]::Create()
     $script:ScanPowerShell.Runspace = $script:ScanRunspace
     $null = $script:ScanPowerShell.AddScript({
-        param($sDir, $searchSub, $skips, $validExts, $eachSubMode, $backupName, $sync, $cache, $stdExts)
+        param($sDir, $searchSub, $skipFilter, $validExts, $backupName, $sync, $cache, $stdExts, $fnTexts)
         Add-Type -AssemblyName System.Drawing, PresentationCore, WindowsBase
+        foreach ($fn in $fnTexts.Keys) { Set-Item -Path "function:$fn" -Value ([scriptblock]::Create($fnTexts[$fn])) }
+        $skipDirs = @{}
         $counts = @{}
         $list = New-Object System.Collections.Generic.List[string]
         try {
@@ -316,16 +360,10 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
                 $ext = [System.IO.Path]::GetExtension($filePath).ToLowerInvariant()
                 if ($validExts -notcontains $ext) { continue }
                 if ($searchSub -and $filePath.IndexOf("\$backupName", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
-                if ($searchSub -and $skips.Count -gt 0) {
+                if ($null -ne $skipFilter) {
                     $pDir = [System.IO.Path]::GetDirectoryName($filePath)
-                    if ($eachSubMode) {
-                        if ($skips -contains [System.IO.Path]::GetFileName($pDir).ToLowerInvariant()) { continue }
-                    } else {
-                        $dirNorm = ($pDir.TrimEnd('\') + '\').ToLowerInvariant()
-                        $skipIt = $false
-                        foreach ($sp in $skips) { if ($dirNorm.StartsWith($sp)) { $skipIt = $true; break } }
-                        if ($skipIt) { continue }
-                    }
+                    if (-not $skipDirs.ContainsKey($pDir)) { $skipDirs[$pDir] = (Test-SkipDir $pDir $skipFilter) }
+                    if ($skipDirs[$pDir]) { $sync.Skipped++; continue }
                 }
                 if (-not $counts.ContainsKey($ext)) { $counts[$ext] = 0 }
                 $counts[$ext]++
@@ -334,38 +372,32 @@ function Invoke-ScanFolderTypes([switch]$Quiet) {
         } catch {}
         $sync.Counts = $counts; $sync.Total = $list.Count; $sync.Phase = 2
 
-        # Sizes: only the image header is read; files known from an earlier scan are not read again
+        # Only the image header is read; files known from an earlier scan are not read again
         $groups = @{}
+        $inv = [System.Globalization.CultureInfo]::InvariantCulture
         foreach ($p in $list) {
             if ($sync.Stop) { return }
-            $w = -1.0; $h = -1.0; $ext = [System.IO.Path]::GetExtension($p).ToLowerInvariant()
+            $w = -1.0; $h = -1.0; $date = ""; $ext = [System.IO.Path]::GetExtension($p).ToLowerInvariant(); $name = [System.IO.Path]::GetFileName($p)
             try {
                 $fi = [System.IO.FileInfo]::new($p); $len = $fi.Length; $ticks = $fi.LastWriteTimeUtc.Ticks
                 $c = $cache[$p]
-                if ($null -ne $c -and $c.Len -eq $len -and $c.Ticks -eq $ticks -and $c.W -gt 0) { $w = $c.W; $h = $c.H }
-                else {
-                    $fs = $null; $img = $null
-                    try {
-                        $fs = [System.IO.File]::Open($p, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-                        if ($stdExts -contains $ext) {
-                            $img = [System.Drawing.Image]::FromStream($fs, $false, $false); $w = [double]$img.Width; $h = [double]$img.Height
-                        } else {
-                            $dec = [System.Windows.Media.Imaging.BitmapDecoder]::Create($fs, [System.Windows.Media.Imaging.BitmapCreateOptions]::DelayCreation, [System.Windows.Media.Imaging.BitmapCacheOption]::None)
-                            $fr = $dec.Frames[0]; $w = [double]$fr.PixelWidth; $h = [double]$fr.PixelHeight
-                        }
-                    } catch { $w = -1.0; $h = -1.0 }
-                    finally { if ($null -ne $img) { $img.Dispose() }; if ($null -ne $fs) { $fs.Dispose() } }
-                    if ($w -gt 0 -and $h -gt 0) { $cache[$p] = [PSCustomObject]@{ Len=$len; Ticks=$ticks; W=$w; H=$h } }
+                if ($null -eq $c -or $c.Len -ne $len -or $c.Ticks -ne $ticks -or $c.W -le 0) {
+                    $c = $null
+                    $inf = Read-ImageInfo $p ($stdExts -contains $ext)
+                    if ($inf.W -gt 0 -and $inf.H -gt 0) { $c = [PSCustomObject]@{ Len=$len; Ticks=$ticks; W=$inf.W; H=$inf.H; Date=$inf.Date }; $cache[$p] = $c }
                 }
+                if ($null -ne $c) { $w = $c.W; $h = $c.H; $date = $c.Date }
             } catch {}
-            $ratio = if ($w -gt 0 -and $h -gt 0) { [Math]::Max($w, $h) / [Math]::Min($w, $h) } else { -1.0 }
-            $gk = "$ext|$($ratio.ToString('R', [System.Globalization.CultureInfo]::InvariantCulture))"
-            if ($groups.ContainsKey($gk)) { $groups[$gk].Count++ } else { $groups[$gk] = [PSCustomObject]@{ Ext=$ext; Ratio=$ratio; Count=1 } }
+            if (-not $date) { $date = Get-DateFromName $name }
+            $ok = ($w -gt 0 -and $h -gt 0)
+            $ratio = if ($ok) { [Math]::Max($w, $h) / [Math]::Min($w, $h) } else { -1.0 }
+            $gk = "$ext|$($ratio.ToString('R', $inv))|$($h -gt $w)|$date"
+            if ($groups.ContainsKey($gk)) { $groups[$gk].Count++ } else { $groups[$gk] = [PSCustomObject]@{ Ext=$ext; Ratio=$ratio; W=$w; H=$h; Date=$date; Count=1; Name=$name } }
             $sync.Done++
         }
         $sync.Groups = @($groups.Values)
         $sync.Cache = $cache
-    }).AddArgument($src).AddArgument($incSub).AddArgument($skipPaths).AddArgument($SupportedExtensions).AddArgument($eachSub).AddArgument($BackupDirPrefix).AddArgument($script:ScanSync).AddArgument($script:RatioCache.Clone()).AddArgument($StandardExtensions)
+    }).AddArgument($src).AddArgument($incSub).AddArgument($skipFilter).AddArgument($SupportedExtensions).AddArgument($BackupDirPrefix).AddArgument($script:ScanSync).AddArgument($script:RatioCache.Clone()).AddArgument($StandardExtensions).AddArgument($fnTexts)
 
     $script:ScanAsyncResult = $script:ScanPowerShell.BeginInvoke()
     Update-ActionButton
@@ -383,23 +415,42 @@ function Update-RuleCounts {
     $perRule = New-Object int[] ([Math]::Max(1, $nRules))
     $script:PlanCount = $null
     $unread = 0; $gap = 0; $ok = 0
+    $paths = @{}; $example = $null
+    $noSub = ($rdoDestCustom.Checked -and $chkNoSubfolders.Checked)
+    $useRules = ((-not $isRen) -and (Test-SortUses "ratio"))
 
     if ($null -ne $groups) {
         $allIdx = -1
         for ($i = 0; $i -lt $nRules; $i++) { if ($script:Rules[$i].Active -and (Test-IsAllRatiosRule $script:Rules[$i])) { $allIdx = $i; break } }
-        # Same rule as in sorting: "All ratios" without the ratio prefix does not need the image size at all
-        $needDims = $isRen -or ($allIdx -lt 0) -or $chkPrefixRatio.Checked
+        # Same conditions as in sorting: what has to be known about each photo
+        $needDims = $isRen -or $chkPrefixRatio.Checked -or ($useRules -and $allIdx -lt 0) -or ((-not $noSub) -and (Test-SortUses "orientation"))
+        $needDate = ((-not $isRen) -and (-not $noSub) -and (Test-SortUses "date"))
+        $hitCache = @{}
         foreach ($g in $groups) {
             if ($script:UncheckedExtensions.Contains($g.Ext)) { continue }
-            if ($g.Ratio -le 0 -and $needDims) { $unread += $g.Count; continue }
-            if ($isRen) { $ok += $g.Count; continue }
-            if ($allIdx -ge 0) { $perRule[$allIdx] += $g.Count; $ok += $g.Count; continue }
-            $hit = -1
-            for ($i = 0; $i -lt $nRules; $i++) { if (Test-RuleMatch $script:Rules[$i] $g.Ratio) { $hit = $i; break } }
-            if ($hit -lt 0) { $gap += $g.Count } else { $perRule[$hit] += $g.Count; $ok += $g.Count }
+            if ($g.Ratio -le 0 -and ($needDims -or ($needDate -and -not $g.Date))) { $unread += $g.Count; continue }
+            $folder = ""
+            if ($useRules) {
+                $hit = $allIdx
+                if ($hit -lt 0) {
+                    if ($hitCache.ContainsKey($g.Ratio)) { $hit = $hitCache[$g.Ratio] }
+                    else {
+                        for ($i = 0; $i -lt $nRules; $i++) { if (Test-RuleMatch $script:Rules[$i] $g.Ratio) { $hit = $i; break } }
+                        $hitCache[$g.Ratio] = $hit
+                    }
+                }
+                if ($hit -lt 0) { $gap += $g.Count; continue }
+                $perRule[$hit] += $g.Count
+                $folder = $script:Rules[$hit].TargetFolder
+            }
+            $ok += $g.Count
+            $path = if ($isRen -or $noSub) { "" } else { Get-LevelPath $folder (Get-OrientationKey $g.W $g.H) $g.Date $g.Ext }
+            if ($paths.ContainsKey($path)) { $paths[$path] += $g.Count } else { $paths[$path] = $g.Count }
+            if ($null -eq $example) { $example = [PSCustomObject]@{ Name=$g.Name; Ratio=$g.Ratio; Path=$path } }
         }
         $script:PlanCount = $ok
     }
+    Update-FolderPreview $paths $example
 
     # Count column
     $scanning = ($null -ne $script:ScanPowerShell)
@@ -423,23 +474,25 @@ function Update-RuleCounts {
         }
     }
 
-    # Summary line next to "Add rule"
+    # What will not be sorted
     if ($null -eq $groups) {
-        $lblCounts.Text = if ($scanning) { Get-LocText "CountsScanning" } else { "" }
-        $lblCounts.ForeColor = $script:Theme.TextSecondary
+        $lblCounts.Text = ""
     } else {
-        $parts = @((Get-LocText $(if ($isRen) { "CountsWillRename" } else { "CountsWillSort" }) (Format-PhotoCount $ok)))
+        $parts = @()
         if ($gap -gt 0) { $parts += (Get-LocText "CountsOutOfRules" (Format-PhotoCount $gap)) }
         if ($unread -gt 0) { $parts += (Get-LocText "CountsUnreadable" (Format-PhotoCount $unread)) }
-        $lblCounts.Text = ($parts -join "   ·   ")
-        $lblCounts.ForeColor = if ($gap -gt 0 -or $unread -gt 0) { $script:Theme.WarnBarText } else { $script:Theme.TextPrimary }
+        $lblCounts.Text = ($parts -join "   ")
         $toolTip.SetToolTip($lblCounts, $(if ($unread -gt 0) { Get-LocText "TipUnreadable" } else { "" }))
     }
+
+    $lblCounts.Visible = ($lblCounts.Text -ne "")
+    Update-TypesInfo
+    Update-ResultTitle
 
     # Merged folders legend (with the number of photos going into each merged folder)
     $flpMerged.SuspendLayout()
     while ($flpMerged.Controls.Count -gt 0) { $c = $flpMerged.Controls[0]; $flpMerged.Controls.RemoveAt(0); $c.Dispose() }
-    if (@($script:MergedGroups).Count -gt 0) {
+    if ($script:RulesViewShown -and @($script:MergedGroups).Count -gt 0) {
         $flpMerged.Controls.Add((New-Object System.Windows.Forms.Label -Property @{ Text=(Get-LocText "MergedLegend"); AutoSize=$true; Margin="0,3,6,0"; ForeColor=$script:Theme.TextSecondary; Font=New-Object System.Drawing.Font("Segoe UI",8.5,[System.Drawing.FontStyle]::Bold) }))
         foreach ($mg in $script:MergedGroups) {
             $sum = 0
@@ -455,6 +508,37 @@ function Update-RuleCounts {
     $flpMerged.ResumeLayout()
 
     Update-ActionButton
+}
+
+# "446 photos, without .gif  Choose types" under the working folder
+function Update-TypesInfo {
+    $link = ""
+    if ($null -ne $script:ScanPowerShell -and -not $script:ScanTypesShown) { $txt = Get-LocText "TypesScanning" }
+    elseif (@($script:TypeCheckBoxes).Count -eq 0) {
+        $src = Get-CurrentSourcePath
+        $txt = if ([string]::IsNullOrWhiteSpace($src)) { Get-LocText "TypesPickFolder" } elseif (-not [System.IO.Directory]::Exists($src)) { Get-LocText "TypesNoFolder" } else { Get-LocText "TypesNone" }
+    } else {
+        $n = 0; $off = @()
+        foreach ($cb in $script:TypeCheckBoxes) {
+            if ($cb.Checked) { $n += [int]([regex]::Match($cb.Text, '\((\d+)\)$').Groups[1].Value) } else { $off += [string]$cb.Tag }
+        }
+        $txt = Format-PhotoCount $n
+        if ($off.Count -gt 2) { $txt = Get-LocText "TypesSomeOff" $txt $off.Count } elseif ($off.Count -gt 0) { $txt = Get-LocText "TypesWithout" $txt ($off -join ", ") }
+        $link = Get-LocText "TypesChoose"
+    }
+    $lnkTypes.Text = if ($link) { "$txt   $link" } else { $txt }
+    $lnkTypes.LinkArea = if ($link) { New-Object System.Windows.Forms.LinkArea(($txt.Length + 3), $link.Length) } else { New-Object System.Windows.Forms.LinkArea(0, 0) }
+}
+
+# Headline of the result
+function Update-ResultTitle {
+    $ren = $rdoRenameOnly.Checked
+    $lblTitle2.Text = if ($null -ne $script:ScanPowerShell) { Get-LocText "TitleScanning" }
+        elseif ($null -eq $script:PlanCount) { Get-LocText "TitleNoFolder" }
+        elseif ($script:PlanCount -eq 0) { Get-LocText "BtnNothingToSort" }
+        elseif ($ren) { Get-LocText "TitleRename" }
+        elseif ($rdoDestEachSub.Checked) { Get-LocText "TitleEachSub" }
+        else { Get-LocText "TitleFolders" (Format-FolderCount $script:PreviewCount) }
 }
 
 # Main button says what will happen: "Move 249 photos" (disabled when there is nothing to do)
@@ -531,9 +615,11 @@ function Update-AnomalyBanner {
     }
     $toolTip.SetToolTip($lblFilterStatusBanner, $activeFilterText)
     $lblFilterStatusBanner.Text = $activeFilterText
+    # Rules without gaps need no comment
+    $lblFilterStatusBanner.Visible = ($script:RulesViewShown -and $activeFilterText -ne (Get-LocText "FilterFullCoverage" (Format-Ratio $script:MaxCheckedRatio)))
 
     $anom = Get-RangeAnomalies $script:Rules
-    if ($anom.HasAnomalies -and $null -eq $allRule) {
+    if ($anom.HasAnomalies -and $null -eq $allRule -and (-not $rdoRenameOnly.Checked) -and (Test-SortUses "ratio")) {
         $parts = @(); $detail = New-Object System.Text.StringBuilder
         [void]$detail.AppendLine((Get-LocText "AnomalyDetailHdr" $limTxt))
         if ($anom.Gaps.Count -gt 0) {
@@ -617,6 +703,7 @@ function Reset-AllSettings {
     foreach ($dr in (Get-DefaultRules)) { [void]$script:Rules.Add($dr); [void]$script:FolderPool.Add($dr.TargetFolder) }
     $script:MaxCheckedRatio = 3.0; $script:RatioTolerance = 0.005; $script:UserPrefixRatioChecked = $true; $script:PrefixDecimalComma = $false; $chkPrefixRatio.Checked = $true
     Update-PrefixTooltip
+    $script:SortBy = "ratio"; $script:SortThenBy = "none"; $script:SortThenBy3 = "none"; $script:SortThenBy4 = "none"; $script:DateFormat = "ym"; $script:ShowRulesView = $false; Update-SortCombos
     $rdoCopy.Checked=$true; $rdoDestWork.Checked=$true; $chkNoSubfolders.Checked=$false; $chkSubfolders.Checked=$false
     Update-TargetPathUI; Rebuild-RulesPanel; Invoke-ScanFolderTypes; Request-DelayedSaveConfig
 }
@@ -633,25 +720,17 @@ function Update-TargetPathUI {
             $toolTip.SetToolTip($txtTarget, (Get-LocText "TargetRenameOnlyTip"))
         } finally { $script:IsFormattingPath = $false }
 
-        $pnlTargetModeGroup.Enabled = $false
-        $lblTargetMode.ForeColor = $script:Theme.TextSecondary
         $txtTarget.Enabled = $false
         $btnBrowseTarget.Enabled = $false
         $chkNoSubfolders.Enabled = $false
         $chkSubfolders.Enabled = (-not $script:IsRunning)
-        $lblTarget.ForeColor = $script:Theme.TextSecondary
-        $pnlCard2.Enabled = $false
-
+        
         $script:IsUpdatingUI = $true
         try {
             $chkPrefixRatio.Checked = $true
             $chkPrefixRatio.Enabled = $false
         } finally { $script:IsUpdatingUI = $false }
     } else {
-        $pnlTargetModeGroup.Enabled = (-not $script:IsRunning)
-        $lblTargetMode.ForeColor = $script:Theme.TextPrimary
-        $pnlCard2.Enabled = (-not $script:IsRunning)
-
         $script:IsUpdatingUI = $true
         try {
             $chkPrefixRatio.Checked = $script:UserPrefixRatioChecked
@@ -665,7 +744,6 @@ function Update-TargetPathUI {
             $chkNoSubfolders.Checked = $false
             $chkNoSubfolders.Enabled = $false
             $chkSubfolders.Enabled = (-not $script:IsRunning)
-            $lblTarget.ForeColor = $script:Theme.TextSecondary
         } elseif ($rdoDestEachSub.Checked) {
             Set-PathBoxDisplay (Get-LocText "TargetEachSubDisplay") $false $false
             $txtTarget.Enabled = $false
@@ -674,7 +752,6 @@ function Update-TargetPathUI {
             $chkNoSubfolders.Enabled = $false
             $chkSubfolders.Checked = $true
             $chkSubfolders.Enabled = $false
-            $lblTarget.ForeColor = $script:Theme.TextSecondary
         } else {
             # Own target folder: the last one chosen; without one (or an old saved display text) the working folder
             $own = "$script:TargetPathFull".Trim()
@@ -684,10 +761,154 @@ function Update-TargetPathUI {
             $btnBrowseTarget.Enabled = (-not $script:IsRunning)
             $chkNoSubfolders.Enabled = (-not $script:IsRunning)
             $chkSubfolders.Enabled = (-not $script:IsRunning)
-            $lblTarget.ForeColor = $script:Theme.TextPrimary
         }
     }
+    $keep = $script:IsUpdatingUI; $script:IsUpdatingUI = $true
+    try { $cmbDest.SelectedIndex = if ($rdoDestEachSub.Checked) { 1 } elseif ($rdoDestCustom.Checked) { 2 } else { 0 } } finally { $script:IsUpdatingUI = $keep }
+    Set-OptionsLayout; Set-ResultView
     Update-ActionButton
+}
+
+# "Save to" drop-down. Another folder: asks for it right away, unless one was already chosen before
+$cmbDest.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbDest.SelectedIndex -lt 0) { return }
+    switch ($cmbDest.SelectedIndex) {
+        0 { $rdoDestWork.Checked = $true }
+        1 { $rdoDestEachSub.Checked = $true }
+        2 {
+            $own = "$script:TargetPathFull".Trim().TrimEnd('\')
+            if ($own -and [IO.Path]::IsPathRooted($own) -and $own -ne (Get-CurrentSourcePath).TrimEnd('\')) { $rdoDestCustom.Checked = $true }
+            else { Invoke-Later @{ Kind="PickTarget" } }
+        }
+    }
+})
+function Select-TargetFolder {
+    $fbd = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description=(Get-LocText "BrowseTargetDesc") }
+    $cur = "$script:TargetPathFull"; if (-not $cur.Trim() -or -not [System.IO.Directory]::Exists($cur)) { $cur = Get-CurrentSourcePath }
+    if ($cur -and [System.IO.Directory]::Exists($cur)) { $fbd.SelectedPath = $cur }
+    $ok = ($fbd.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK); $path = $fbd.SelectedPath; $fbd.Dispose()
+    if ($ok) {
+        Set-PathBoxDisplay $path $false
+        if ($rdoDestCustom.Checked) { Update-TargetPathUI; Refresh-FolderUI; if ((Get-ScanKey) -ne $script:LastScannedKey) { Invoke-ScanFolderTypes }; Request-DelayedSaveConfig }
+        else { $rdoDestCustom.Checked = $true }
+    } else { Update-TargetPathUI }   # canceled: the drop-down goes back to the current choice
+}
+
+# ==============================================================================
+# Folder levels: sort by / then by (up to 4 levels) / date format
+# ==============================================================================
+$script:SortKeys1 = @("ratio", "date", "orientation", "type")
+$script:SortKeys2 = @()
+$script:SortKeys3 = @()
+$script:SortKeys4 = @()
+$script:SortKeyText = @{ ratio="SortRatio"; date="SortDate"; orientation="SortOrientation"; type="SortType"; none="SortNone" }
+
+function Update-SortCombos {
+    $keep = $script:IsUpdatingUI; $script:IsUpdatingUI = $true
+    try {
+        if ($script:SortKeys1 -notcontains $script:SortBy) { $script:SortBy = "ratio" }
+        if ($script:SortThenBy -eq $script:SortBy -or $script:SortKeys1 -notcontains $script:SortThenBy) { $script:SortThenBy = "none" }
+        if ($script:SortThenBy -eq "none" -or $script:SortThenBy3 -in @($script:SortBy, $script:SortThenBy) -or $script:SortKeys1 -notcontains $script:SortThenBy3) { $script:SortThenBy3 = "none" }
+        if ($script:SortThenBy3 -eq "none" -or $script:SortThenBy4 -in @($script:SortBy, $script:SortThenBy, $script:SortThenBy3) -or $script:SortKeys1 -notcontains $script:SortThenBy4) { $script:SortThenBy4 = "none" }
+        if ($script:DateFormats -notcontains $script:DateFormat) { $script:DateFormat = "ym" }
+
+        $cmbSortBy.Items.Clear()
+        foreach ($k in $script:SortKeys1) { [void]$cmbSortBy.Items.Add((Get-LocText $script:SortKeyText[$k])) }
+        $cmbSortBy.SelectedIndex = [array]::IndexOf($script:SortKeys1, $script:SortBy)
+
+        $script:SortKeys2 = @("none") + @($script:SortKeys1 | Where-Object { $_ -ne $script:SortBy })
+        $cmbThenBy.Items.Clear()
+        foreach ($k in $script:SortKeys2) { [void]$cmbThenBy.Items.Add((Get-LocText $script:SortKeyText[$k])) }
+        $cmbThenBy.SelectedIndex = [array]::IndexOf($script:SortKeys2, $script:SortThenBy)
+
+        $script:SortKeys3 = @("none") + @($script:SortKeys2 | Where-Object { $_ -ne "none" -and $_ -ne $script:SortThenBy })
+        $cmbThenBy3.Items.Clear()
+        foreach ($k in $script:SortKeys3) { [void]$cmbThenBy3.Items.Add((Get-LocText $script:SortKeyText[$k])) }
+        $cmbThenBy3.SelectedIndex = [array]::IndexOf($script:SortKeys3, $script:SortThenBy3)
+
+        $script:SortKeys4 = @("none") + @($script:SortKeys3 | Where-Object { $_ -ne "none" -and $_ -ne $script:SortThenBy3 })
+        $cmbThenBy4.Items.Clear()
+        foreach ($k in $script:SortKeys4) { [void]$cmbThenBy4.Items.Add((Get-LocText $script:SortKeyText[$k])) }
+        $cmbThenBy4.SelectedIndex = [array]::IndexOf($script:SortKeys4, $script:SortThenBy4)
+
+        $cmbDateFmt.Items.Clear()
+        $today = [DateTime]::Today.ToString("yyyy-MM-dd", $InvCulture)
+        foreach ($k in $script:DateFormats) { [void]$cmbDateFmt.Items.Add((Get-LocText "DateFmt_$k") + " (" + (Format-DateFolder $today $k) + ")") }
+        $cmbDateFmt.SelectedIndex = [array]::IndexOf($script:DateFormats, $script:DateFormat)
+    } finally { $script:IsUpdatingUI = $keep }
+}
+
+# The files have to be found again only when subfolders are included (already sorted folders are skipped)
+function Invoke-SortLevelsChanged {
+    $script:ShowRulesView = $false
+    Update-SortCombos; Set-OptionsLayout; Set-ResultView; Refresh-FolderUI
+    if ($script:ConfigLoaded -and (Get-ScanKey) -ne $script:LastScannedKey) { Invoke-ScanFolderTypes }
+    Request-DelayedSaveConfig
+}
+$cmbSortBy.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbSortBy.SelectedIndex -lt 0) { return }
+    $old = $script:SortBy; $script:SortBy = $script:SortKeys1[$cmbSortBy.SelectedIndex]
+    if ($script:SortThenBy -eq $script:SortBy) { $script:SortThenBy = $old }
+    elseif ($script:SortThenBy3 -eq $script:SortBy) { $script:SortThenBy3 = $old }
+    elseif ($script:SortThenBy4 -eq $script:SortBy) { $script:SortThenBy4 = $old }
+    Invoke-SortLevelsChanged
+})
+$cmbThenBy.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbThenBy.SelectedIndex -lt 0) { return }
+    $old = $script:SortThenBy; $script:SortThenBy = $script:SortKeys2[$cmbThenBy.SelectedIndex]
+    if ($script:SortThenBy -ne "none") {
+        if ($script:SortThenBy3 -eq $script:SortThenBy) { $script:SortThenBy3 = $old }
+        elseif ($script:SortThenBy4 -eq $script:SortThenBy) { $script:SortThenBy4 = $old }
+    }
+    Invoke-SortLevelsChanged
+})
+$cmbThenBy3.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbThenBy3.SelectedIndex -lt 0) { return }
+    $old = $script:SortThenBy3; $script:SortThenBy3 = $script:SortKeys3[$cmbThenBy3.SelectedIndex]
+    if ($script:SortThenBy3 -ne "none" -and $script:SortThenBy4 -eq $script:SortThenBy3) { $script:SortThenBy4 = $old }
+    Invoke-SortLevelsChanged
+})
+$cmbThenBy4.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbThenBy4.SelectedIndex -lt 0) { return }
+    $script:SortThenBy4 = $script:SortKeys4[$cmbThenBy4.SelectedIndex]; Invoke-SortLevelsChanged
+})
+$cmbDateFmt.Add_SelectedIndexChanged({
+    if ($script:IsUpdatingUI -or $cmbDateFmt.SelectedIndex -lt 0) { return }
+    $script:DateFormat = $script:DateFormats[$cmbDateFmt.SelectedIndex]; Invoke-SortLevelsChanged
+})
+
+# Folder preview + example (from the scan): $Paths = folder -> number of photos
+function Update-FolderPreview($Paths, $Example) {
+    $isRen = $rdoRenameOnly.Checked
+    $each = ($rdoDestEachSub.Checked -and -not $isRen)
+    $script:PreviewCount = $Paths.Count; $script:PreviewMax = 1; $script:PreviewNameW = 60
+    $lvFolders.Columns[0].Width = 100
+    $lvFolders.BeginUpdate()
+    try {
+        $lvFolders.Items.Clear()
+        $noDate = Get-LocText "FolderNoDate"
+        # Photos without a date first, so that they are not overlooked at the end of a long list
+        foreach ($k in ($Paths.Keys | Sort-Object @{ Expression={ if (@($_.Split('\')) -contains $noDate) { 0 } else { 1 } } }, @{ Expression={ $_ } })) {
+            $label = if ($isRen) { Get-LocText "PlanCatCurrentFolder" } elseif (-not $k) { Get-LocText "LabelDirect" } elseif ($each) { Get-LocText "PlanCatEachSubSuffix" $k } else { $k }
+            $it = New-Object System.Windows.Forms.ListViewItem($label)
+            [void]$it.SubItems.Add((Format-PhotoCount $Paths[$k])); $it.Tag = [int]$Paths[$k]
+            $script:PreviewMax = [Math]::Max($script:PreviewMax, $it.Tag)
+            $script:PreviewNameW = [Math]::Max($script:PreviewNameW, [System.Windows.Forms.TextRenderer]::MeasureText($label, $lvFolders.Font).Width)
+            if (-not $isRen -and $k -and @($k.Split('\')) -contains $noDate) { $it.ForeColor = $script:Theme.MergedText; $it.ToolTipText = (Get-LocText "TipNoDate") }
+            [void]$lvFolders.Items.Add($it)
+        }
+    } finally { $lvFolders.EndUpdate() }
+    Set-FolderColumns
+
+    $txt = ""
+    if ($null -ne $Example) {
+        $nm = $Example.Name
+        if (($isRen -or $chkPrefixRatio.Checked) -and $Example.Ratio -gt 0) { $sp = Split-RatioPrefix $nm; $nm = (Format-RatioPrefix $Example.Ratio) + $sp.RestName }
+        $sub = if ($Example.Path) { "$($Example.Path)\$nm" } elseif ($isRen -or $each) { $nm } else { (Format-ShortPath (Get-CurrentTargetPath) 50).TrimEnd('\') + "\$nm" }
+        $txt = Get-LocText $(if ($isRen) { "ExampleRename" } else { "ExampleGoes" }) $Example.Name $(if ($isRen) { $nm } else { $sub })
+    }
+    $lblExample.Text = $txt
+    $toolTip.SetToolTip($lblExample, $(if ($null -eq $Example -or $isRen -or $each) { $txt } else { $(if ($Example.Path) { (Get-CurrentTargetPath).TrimEnd('\') + "\$sub" } else { $txt }) }))
 }
 
 # ==============================================================================
@@ -811,20 +1032,20 @@ function Refresh-FolderUI {
         $script:MergedGroups = $groups
 
         foreach ($rowUI in $script:RuleRows) {
-            $rule = $rowUI.Rule
+            $rule = $rowUI.Rule; $arrow = $rowUI.FldFolder.Tag.Arrow
             if ($null -ne $activeAllRule -and $rule -ne $activeAllRule) {
                 $rule.Active = $false; $rowUI.ChkActive.Checked = $false; $rowUI.ChkActive.Enabled = $false
             } else {
                 $rowUI.ChkActive.Enabled = $true; $rowUI.ChkActive.Checked = $rule.Active
             }
             Set-FolderComboItems $rowUI $noSubMode
-            $rowUI.CmbFolder.Enabled = ($rule.Active -and (-not $noSubMode))
+            $rowUI.CmbFolder.Enabled = ($rule.Active -and (-not $noSubMode)); $arrow.Visible = $rowUI.CmbFolder.Enabled
             $toolTip.SetToolTip($rowUI.CmbFolder, $(if ($noSubMode -and $rule.Active) { Get-LocText "TipDirectNoSub" } else { "" }))
 
             $mc = if ($rule.Active -and $script:MergedColors.ContainsKey($rule.TargetFolder)) { $script:MergedColors[$rule.TargetFolder] } else { $null }
             $rowUI.Strip.BackColor = if ($null -ne $mc) { $mc } else { $pnlRules.BackColor }
             $toolTip.SetToolTip($rowUI.Strip, $(if ($null -ne $mc) { Get-LocText "TipMergedFolder" $rule.TargetFolder } else { "" }))
-            $rowUI.LblName.ForeColor = if (-not $rule.Active) { $script:Theme.TextSecondary } elseif ($rule.IsCustom) { $script:Theme.Accent } else { $script:Theme.TextPrimary }
+            $rowUI.LblName.ForeColor = if (-not $rule.Active) { $script:Theme.TextSecondary } else { $script:Theme.TextPrimary }
         }
         Update-AnomalyBanner
     } finally { $script:IsUpdatingUI = $false }
@@ -835,28 +1056,30 @@ function Refresh-FolderUI {
 function Set-RuleRowsLayout {
     # Room for the vertical scrollbar is always kept, so a scrollbar never pushes the rows sideways
     $W = $pnlRules.Width - 2 - [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth
-    $cmbW = 220; $cntW = 120
-    $nameW = [Math]::Max(150, $W - (30 + 10 + $cmbW + 10 + $cntW + 8 + 32 + 4 + 26 + 10))
-    $xName = 30; $xCmb = $xName + $nameW + 10; $xCnt = $xCmb + $cmbW + 10; $xEd = $xCnt + $cntW + 8; $xDl = $xEd + 36
+    $cmbW = 172; $cntW = 90; $rowH = 40
+    $nameW = [Math]::Max(120, $W - (32 + 8 + $cmbW + 8 + $cntW + 8 + 30 + 30 + 30))
+    $xName = 32; $xCmb = $xName + $nameW + 8; $xCnt = $xCmb + $cmbW + 8; $xEd = $xCnt + $cntW + 8; $xDl = $xEd + 30; $xRs = $xDl + 30
     $sy = $pnlRules.AutoScrollPosition.Y
     $pnlRules.SuspendLayout()
     for ($i = 0; $i -lt $script:RuleRows.Count; $i++) {
-        $r = $script:RuleRows[$i]; $y = 6 + ($i * 34) + $sy
-        $r.Strip.SetBounds(0, $y - 2, 5, 30)
-        $r.ChkActive.SetBounds(9, $y + 2, 20, 22)
-        $r.LblName.SetBounds($xName, $y + 4, $nameW, 22)
-        $r.CmbFolder.SetBounds($xCmb, $y + 1, $cmbW, 24)
-        $r.LblCount.SetBounds($xCnt, $y + 4, $cntW, 22)
-        $r.BtnEdit.SetBounds($xEd, $y + 1, 32, 24)
-        $r.BtnDel.SetBounds($xDl, $y + 1, 26, 24)
+        $r = $script:RuleRows[$i]; $y = 4 + ($i * $rowH) + $sy
+        $r.Strip.SetBounds(0, $y + 1, 4, 30)
+        $r.ChkActive.SetBounds(10, $y + 5, 20, 22)
+        $r.LblName.SetBounds($xName, $y + 7, $nameW, 20)
+        $r.FldFolder.SetBounds($xCmb, $y + 1, $cmbW, 30)
+        $r.LblCount.SetBounds($xCnt, $y + 5, $cntW, 22)
+        $r.BtnEdit.SetBounds($xEd, $y + 2, 28, 28)
+        $r.BtnDel.SetBounds($xDl, $y + 2, 28, 28)
+        $r.BtnReset.SetBounds($xRs, $y + 2, 28, 28)
     }
+    $btnY = 8 + $script:RuleRows.Count * $rowH + $sy
+    $btnAddRule.Location = New-Object System.Drawing.Point(27, $btnY)
+    $btnResetRules.Location = New-Object System.Drawing.Point(($btnAddRule.Left + $btnAddRule.Width + 10), $btnY)
     $pnlRules.ResumeLayout()
     $h = $script:RuleHeaders
-    $h["ColActive"].SetBounds(7, 29, 24, 18)
-    $h["ColRule"].SetBounds($xName + 1, 29, $nameW, 18)
-    $h["ColTargetSub"].SetBounds($xCmb + 1, 29, $cmbW, 18)
-    $h["ColCount"].SetBounds($xCnt + 1, 29, $cntW, 18)
-    $h["ColAction"].SetBounds($xEd + 1, 29, 70, 18)
+    $h["ColRule"].SetBounds($xName, 0, $nameW, 18)
+    $h["ColTargetSub"].SetBounds($xCmb + 5, 0, $cmbW, 18)
+    $h["ColCount"].SetBounds($xCnt, 0, $cntW, 18)
 }
 $pnlRules.Add_Resize({ Set-RuleRowsLayout })
 
@@ -864,9 +1087,11 @@ function Rebuild-RulesPanel {
     Sort-RulesList $script:Rules
     $pnlRules.SuspendLayout()
     try {
+        $pnlRules.Controls.Remove($btnAddRule)
+        $pnlRules.Controls.Remove($btnResetRules)
         while ($pnlRules.Controls.Count -gt 0) { $c=$pnlRules.Controls[0]; $pnlRules.Controls.RemoveAt(0); $c.Dispose() }
         $script:RuleRows = @()
-        $editIcon = [string][char]0x270E
+        $editIcon = [string][char]0xE70F; $delIcon = [string][char]0xE74D; $rstIcon = [string][char]0xE777
 
         for ($i = 0; $i -lt $script:Rules.Count; $i++) {
             $rule = $script:Rules[$i]
@@ -888,7 +1113,7 @@ function Rebuild-RulesPanel {
                 Request-DelayedSaveConfig
             })
 
-            # "Up to 16:9 (≥ 1,06 and < 16:9)"; the "All ratios" rule needs no repeated range
+            # "Up to 16:10 (≥ 1,06 and ≤ 16:10)"; the "All ratios" rule needs no repeated range
             $cond = Format-RuleCondition $rule
             $disp = "$(if($rule.IsCustom){'* '}else{''})$($rule.Name)  ($cond)"
             $lbl = New-Object System.Windows.Forms.Label -Property @{ Text=$disp; AutoEllipsis=$true; UseMnemonic=$false; ForeColor=$script:Theme.TextPrimary }
@@ -896,9 +1121,9 @@ function Rebuild-RulesPanel {
             $toolTip.SetToolTip($lbl, $disp)
 
             $cmb = New-Object System.Windows.Forms.ComboBox -Property @{
-                FlatStyle="Flat"; DropDownStyle="DropDownList"; DrawMode="OwnerDrawFixed"; ItemHeight=18; DropDownWidth=300; MaxDropDownItems=14; Tag=$rule
-                BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
+                FlatStyle="Flat"; DropDownStyle="DropDownList"; DrawMode="OwnerDrawFixed"; ItemHeight=20; DropDownWidth=300; MaxDropDownItems=14; Tag=$rule
             }
+            $fld = New-Field $cmb 190
             $cmb.Add_DrawItem($script:FolderComboDraw)
             $cmb.Add_SelectedIndexChanged({
                 if ($script:IsUpdatingUI -or $null -eq $this.SelectedItem) { return }
@@ -913,13 +1138,9 @@ function Rebuild-RulesPanel {
                 }
             })
 
-            $cnt = New-Object System.Windows.Forms.Label -Property @{ Text=""; TextAlign="MiddleLeft"; ForeColor=$script:Theme.TextSecondary }
+            $cnt = New-Object System.Windows.Forms.Label -Property @{ Text=""; TextAlign="MiddleRight"; ForeColor=$script:Theme.TextSecondary }
 
-            $bEd = New-Object System.Windows.Forms.Button -Property @{
-                Text=$editIcon; Font=New-Object System.Drawing.Font("Segoe UI Symbol",9.5); FlatStyle="Flat"
-                BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary; Tag=$rule
-            }
-            $bEd.FlatAppearance.BorderSize = 0
+            $bEd = New-QuietButton $editIcon "0,0" "28,28" $script:Theme.CardBg -Icon; $bEd.Tag = $rule
             $toolTip.SetToolTip($bEd, (Get-LocText "TipEditRule"))
             $bEd.Add_Click({
                 $tr = $this.Tag; $out = Show-RuleDialog $form $tr
@@ -930,11 +1151,7 @@ function Rebuild-RulesPanel {
                 }
             })
 
-            $bDl = New-Object System.Windows.Forms.Button -Property @{
-                Text="X"; ForeColor=[System.Drawing.Color]::FromArgb(239, 68, 68); FlatStyle="Flat"
-                BackColor=$script:Theme.ButtonBg; Enabled=($script:Rules.Count -gt 1); Tag=$rule
-            }
-            $bDl.FlatAppearance.BorderSize = 0
+            $bDl = New-QuietButton $delIcon "0,0" "28,28" $script:Theme.CardBg -Icon; $bDl.Tag = $rule; $bDl.Enabled = ($script:Rules.Count -gt 1)
             $toolTip.SetToolTip($bDl, (Get-LocText "TipDeleteRule"))
             $bDl.Add_Click({
                 if ($script:Rules.Count -le 1) { return }
@@ -945,9 +1162,25 @@ function Rebuild-RulesPanel {
                 [void]$script:Rules.Remove($tr); Rebuild-RulesPanel; Request-DelayedSaveConfig
             })
 
-            $pnlRules.Controls.AddRange(@($strip,$chk,$lbl,$cmb,$cnt,$bEd,$bDl))
-            $script:RuleRows += [PSCustomObject]@{ Rule=$rule; Strip=$strip; ChkActive=$chk; LblName=$lbl; CmbFolder=$cmb; LblCount=$cnt; BtnEdit=$bEd; BtnDel=$bDl }
+            $isBuiltin = (-not $rule.IsCustom -and $DefaultRuleKeys.ContainsKey([string]$rule.Id))
+            $bRs = New-QuietButton $rstIcon "0,0" "28,28" $script:Theme.CardBg -Icon; $bRs.Tag = $rule; $bRs.Visible = $isBuiltin
+            $toolTip.SetToolTip($bRs, (Get-LocText "TipResetRuleFolder"))
+            $bRs.Add_Click({
+                $tr = $this.Tag
+                $def = Get-DefaultRules | Where-Object { $_.Id -eq $tr.Id } | Select-Object -First 1
+                if ($null -eq $def) { return }
+                if ($tr.TargetFolder -eq $def.TargetFolder) { return }
+                $tr.TargetFolder = $def.TargetFolder
+                if ($script:FolderPool.IndexOf($def.TargetFolder) -lt 0) { [void]$script:FolderPool.Add($def.TargetFolder) }
+                Refresh-FolderUI
+                Request-DelayedSaveConfig
+            })
+
+            $pnlRules.Controls.AddRange(@($strip,$chk,$lbl,$fld,$cnt,$bEd,$bDl,$bRs))
+            $script:RuleRows += [PSCustomObject]@{ Rule=$rule; Strip=$strip; ChkActive=$chk; LblName=$lbl; CmbFolder=$cmb; FldFolder=$fld; LblCount=$cnt; BtnEdit=$bEd; BtnDel=$bDl; BtnReset=$bRs }
         }
+        $pnlRules.Controls.Add($btnAddRule)
+        $pnlRules.Controls.Add($btnResetRules)
     } finally { $pnlRules.ResumeLayout() }
     Set-RuleRowsLayout
     Enable-FolderDrop $pnlRules
@@ -957,10 +1190,9 @@ function Rebuild-RulesPanel {
 function Set-RunningUI([bool]$Running) {
     $script:IsRunning = $Running
     Save-AppState $Running
-    $pnlCard1.Enabled = (-not $Running)
-    $pnlCard2.Enabled = (-not $Running -and (-not $rdoRenameOnly.Checked))
-    $btnSettings.Enabled = (-not $Running)
-    $btnHelp.Enabled     = (-not $Running)
+    $pnlLeft.Enabled = (-not $Running)
+    $pnlBody.Enabled = (-not $Running)
+    $progressBar.Visible = $Running
 
     if ($Running) {
         $btnUndo.Enabled = $false
@@ -987,7 +1219,8 @@ function Save-Config {
     $savedTarget = if ($rdoDestCustom.Checked) { Get-CurrentTargetPath } else { $script:TargetPathFull }
     $wb = if ($form.WindowState -eq [System.Windows.Forms.FormWindowState]::Normal) { $form.Bounds } else { $form.RestoreBounds }
     $cfg = [ordered]@{
-        ConfigVersion=2; Language=$script:LanguageSetting; SourceFolder=(Get-CurrentSourcePath); TargetMode=$tMode; TargetFolder=$savedTarget
+        ConfigVersion=2; Language=$script:LanguageSetting; FolderLanguage=$script:FolderLanguage; SourceFolder=(Get-CurrentSourcePath); TargetMode=$tMode; TargetFolder=$savedTarget
+        SortBy=$script:SortBy; SortThenBy=$script:SortThenBy; SortThenBy3=$script:SortThenBy3; SortThenBy4=$script:SortThenBy4; DateFormat=$script:DateFormat
         NoSubfolders=$chkNoSubfolders.Checked; IncludeSubfolders=$chkSubfolders.Checked; OperationMode=$opMode
         PrefixRatioInName=[bool]$script:UserPrefixRatioChecked; PrefixDecimalComma=[bool]$script:PrefixDecimalComma; MaxCheckedRatio=$script:MaxCheckedRatio; RatioTolerance=$script:RatioTolerance
         UncheckedExtensions=@($script:UncheckedExtensions); FolderPool=@($script:FolderPool); RecentFolders=@($script:RecentFolders); Rules=$rulesData
@@ -1002,6 +1235,12 @@ function Load-Config {
         try {
             $cfg = (Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8) | ConvertFrom-Json
             if ($null -ne $cfg.SourceFolder) { Set-PathBoxDisplay ([string]$cfg.SourceFolder) $true }
+            if ($null -ne $cfg.FolderLanguage) { $script:FolderLanguage = [string]$cfg.FolderLanguage }
+            if ($null -ne $cfg.SortBy) { $script:SortBy = [string]$cfg.SortBy }
+            if ($null -ne $cfg.SortThenBy) { $script:SortThenBy = [string]$cfg.SortThenBy }
+            if ($null -ne $cfg.SortThenBy3) { $script:SortThenBy3 = [string]$cfg.SortThenBy3 }
+            if ($null -ne $cfg.SortThenBy4) { $script:SortThenBy4 = [string]$cfg.SortThenBy4 }
+            if ($null -ne $cfg.DateFormat) { $script:DateFormat = [string]$cfg.DateFormat }
             if ($null -ne $cfg.TargetMode) {
                 if ($cfg.TargetMode -eq "EachSub") { $rdoDestEachSub.Checked = $true }
                 elseif ($cfg.TargetMode -eq "Custom") { $rdoDestCustom.Checked = $true }
@@ -1011,6 +1250,8 @@ function Load-Config {
             }
             if ($null -ne $cfg.TargetFolder) { Set-PathBoxDisplay ([string]$cfg.TargetFolder) $false }
             if ($null -ne $cfg.NoSubfolders) { $chkNoSubfolders.Checked = [bool]$cfg.NoSubfolders }
+            # Another folder that is the working folder itself = simply the same folder
+            if ($rdoDestCustom.Checked -and -not $chkNoSubfolders.Checked -and "$script:TargetPathFull".TrimEnd('\') -eq "$script:SourcePathFull".TrimEnd('\')) { $rdoDestWork.Checked = $true }
             if ($null -ne $cfg.IncludeSubfolders) { $chkSubfolders.Checked = [bool]$cfg.IncludeSubfolders }
             if ($null -ne $cfg.MaxCheckedRatio -and ([double]$cfg.MaxCheckedRatio -gt 1.0 -and [double]$cfg.MaxCheckedRatio -le 999.0)) { $script:MaxCheckedRatio = [double]$cfg.MaxCheckedRatio }
             if ($null -ne $cfg.RatioTolerance -and ([double]$cfg.RatioTolerance -ge 0.0 -and [double]$cfg.RatioTolerance -le 0.1)) { $script:RatioTolerance = [double]$cfg.RatioTolerance }
@@ -1062,8 +1303,8 @@ function Load-Config {
         $init = $InitialFolder.Trim().Trim('"'); if ($init -match '^[A-Za-z]:$') { $init += '\' }
         if (Test-Path -LiteralPath $init -PathType Container) { Set-PathBoxDisplay $init $true }
     }
-    Repair-ContextMenu; Update-PrefixTooltip
-    Update-DefaultRuleNames; Remove-UnusedDefaultFolders
+    Repair-ContextMenu; Update-PrefixTooltip; Update-SortCombos
+    Update-DefaultRuleNames; Update-DefaultFolderNames (Get-CurrentTargetPath); Remove-UnusedDefaultFolders
     Update-TargetPathUI; Rebuild-RulesPanel; Update-UndoButton
     Enable-FolderDrop $form
     $script:ConfigLoaded = $true
@@ -1135,11 +1376,7 @@ $txtSource.Add_Leave({
     $script:SourcePathFull = $txtSource.Text.Trim()
     Set-PathBoxDisplay $script:SourcePathFull $true
     Update-TargetPathUI; Refresh-FolderUI
-    $isRenOnly = $rdoRenameOnly.Checked
-    $eachSub = ($rdoDestEachSub.Checked -and (-not $isRenOnly))
-    $incSub = ($chkSubfolders.Checked -or $eachSub)
-    $k = "$($script:SourcePathFull)|$incSub|$eachSub|$isRenOnly"
-    if ($k -ne $script:LastScannedKey) { Invoke-ScanFolderTypes }
+    if ((Get-ScanKey) -ne $script:LastScannedKey) { Invoke-ScanFolderTypes }
 })
 $txtSource.Add_TextChanged({
     if ($script:IsFormattingPath) { return }
@@ -1148,16 +1385,7 @@ $txtSource.Add_TextChanged({
     Request-DelayedSaveConfig
 })
 
-$btnBrowseTarget.Add_Click({
-    $fbd = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description=(Get-LocText "BrowseTargetDesc") }
-    $curTgt = Get-CurrentTargetPath
-    if (-not [string]::IsNullOrWhiteSpace($curTgt) -and (Test-Path -LiteralPath $curTgt)) { $fbd.SelectedPath = $curTgt }
-    if ($fbd.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
-        Set-PathBoxDisplay $fbd.SelectedPath $false
-        Refresh-FolderUI; Request-DelayedSaveConfig
-    }
-    $fbd.Dispose()
-})
+$btnBrowseTarget.Add_Click({ Select-TargetFolder })
 $txtTarget.Add_Enter({
     if ($rdoDestCustom.Checked -and (-not $rdoRenameOnly.Checked)) {
         $script:IsFormattingPath = $true
@@ -1188,7 +1416,7 @@ $rdoDestCustom.Add_CheckedChanged({
     if ($rdoDestCustom.Checked) { Update-TargetPathUI; Refresh-FolderUI; if ($script:ConfigLoaded) { Invoke-ScanFolderTypes }; Request-DelayedSaveConfig }
 })
 
-$chkNoSubfolders.Add_CheckedChanged({ Refresh-FolderUI; Request-DelayedSaveConfig })
+$chkNoSubfolders.Add_CheckedChanged({ Set-OptionsLayout; Set-ResultView; Refresh-FolderUI; Request-DelayedSaveConfig })
 # Copy and Move see the same files: only the button text changes, no new scan needed
 $rdoCopy.Add_CheckedChanged({
     if ($rdoCopy.Checked) { Update-TargetPathUI; Refresh-FolderUI; Request-DelayedSaveConfig }
@@ -1214,6 +1442,22 @@ $btnAddRule.Add_Click({
         else { [void]$script:Rules.Add($out.Rule) }
         Rebuild-RulesPanel; Request-DelayedSaveConfig
     }
+})
+
+$btnResetRules.Add_Click({
+    if ((Show-AppMessage (Get-LocText "ConfirmResetBuiltinMsg") (Get-LocText "ConfirmResetBuiltinTitle") "YesNo" "Question") -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    $customRules = @($script:Rules | Where-Object { $_.IsCustom })
+    $script:Rules.Clear()
+    foreach ($dr in (Get-DefaultRules)) {
+        # A custom rule with the same range stays instead of the built-in one (both would overlap)
+        $same = @($customRules | Where-Object { $_.Op1 -eq $dr.Op1 -and $_.Op2 -eq $dr.Op2 -and [Math]::Abs($_.Val1 - $dr.Val1) -le 1e-6 -and [Math]::Abs($_.Val2 - $dr.Val2) -le 1e-6 })
+        if ($same.Count -gt 0) { continue }
+        [void]$script:Rules.Add($dr)
+        if ($script:FolderPool.IndexOf($dr.TargetFolder) -lt 0) { [void]$script:FolderPool.Add($dr.TargetFolder) }
+    }
+    foreach ($cr in $customRules) { [void]$script:Rules.Add($cr) }
+    Rebuild-RulesPanel
+    Request-DelayedSaveConfig
 })
 
 $btnSettings.Add_Click({ Show-SettingsDialog $form })

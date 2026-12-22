@@ -1,16 +1,21 @@
 # Photo Ratio Sorter
 
-A small Windows app that sorts photos into folders by their **aspect ratio** – square, up to 16:9, panorama, or any ranges you define. It can also put the ratio in front of the file name (`1.50_IMG_4101.jpg`), so photos with the same shape line up next to each other, for example in Photoshop's Contact Sheet.
+A small Windows app that sorts photos into folders by their **aspect ratio** (square, standard, wide, panorama, or any ranges you define), by the **date taken**, **orientation** or **file type** – or by several of them at once, e.g. `2026-07\Panorama`. It can also put the ratio in front of the file name (`1.50_IMG_4101.jpg`), so photos with the same shape line up next to each other, for example in Photoshop's Contact Sheet.
 
 ![Main window](docs/main.png)
 
 ## Features
 
-- **Rules by aspect ratio** – default bands *1x1 Square*, *Up to 16:9* and *Panorama*; add your own (`16:9`, `20x10` or a plain number). The ratio is always the long side divided by the short side, so portrait and landscape photos of the same shape go together.
+- **Sort by aspect ratio, date taken, orientation or file type**, up to four folder levels deep.
+- **Square photos** – when sorting by orientation, you choose whether they get their own folder, join the landscape or portrait ones, or stay where they are.
+- **Date folders** the way you like them: `2026`, `2026\2026-07`, `2026-07`, `2026\2026-07-12` or `2026-07-12`. The date is read from the photo (EXIF, including RAW), otherwise from the file name (`IMG_20260712_…`, `IMG-20260712-WA0003`). Photos without any date go to `No_date`.
+- **Folder preview** – see every folder that will be created and how many photos it gets, before anything happens.
+- **Rules by aspect ratio** – default bands *1x1 Square*, *Up to 16:10* (4:3, 3:2 and other common photo formats), *Wide* (over 16:10 to 20:9, so 16:9 too) and *Panorama*; add your own (`16:9`, `20x10` or a plain number). The ratio is always the long side divided by the short side, so portrait and landscape photos of the same shape go together.
 - **Photo count per rule** before you start, and a check that warns about gaps or overlaps between rules.
 - **Several rules into one folder** – merged folders are highlighted with the same color.
+- **Edit files go along** – `.xmp` files next to a photo are copied, moved and renamed together with it.
 - **Three modes** – *Copy*, *Move originals*, or *Rename only* (adds the ratio prefix without moving anything).
-- **Three targets** – inside the working folder, inside each subfolder separately, or a custom folder.
+- **Three targets** – the working folder, each subfolder separately, or another folder.
 - **Undo** of the last action. Files replaced with *Overwrite* are kept in a hidden backup folder until the next action.
 - **Confirmation** with a breakdown per folder before anything is changed.
 - **Right-click menu** in Explorer: *Run Photo Ratio Sorter* on any folder (optional).
@@ -37,13 +42,18 @@ There is no installer and nothing is written outside the folder, except the opti
 ## How to use
 
 1. **Working folder** – *Browse*, drag a folder onto the window, or right-click a folder in Explorer.
-2. **Rules** – tick the rules you want and pick a target folder for each. The *Photos* column shows how many photos fall under each rule.
-3. **Mode** – start with **Copy** to see the result safely, then use *Move originals* when you are happy with it.
-4. Press the main button (e.g. *Copy 39 photos*) and confirm.
+2. **Action** – start with **Copy** to see the result safely, then use *Move originals* when you are happy with it.
+3. **Sort by … then by …** – the line under the headline shows where a real photo from your folder will end up.
+4. **Result** – the right side lists the folders and how many photos each one gets. When sorting by aspect ratio, tick the rules you want and pick a target folder for each.
+5. Press the main button (e.g. *Copy 39 photos*) and confirm.
 
 ![Confirmation](docs/confirm.png)
 
 **Undo** reverts the last action: deletes the copies, moves files back or restores the original names. Files that changed in the meantime are skipped.
+
+![Folder preview](docs/preview.png)
+
+**Lightroom users:** photos that are in a Lightroom catalog should be moved and renamed inside Lightroom, otherwise the catalog loses track of them.
 
 **Tolerance at rule bounds** (Settings, default 0.005): a photo just next to a bound – e.g. a 16:9 photo cropped by a pixel – goes to the rule with the closed bound (≥ or ≤) instead of ending up in a different folder.
 

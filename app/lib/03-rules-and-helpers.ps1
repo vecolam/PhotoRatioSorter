@@ -8,6 +8,8 @@ $SupportedExtensions = $StandardExtensions + $WicExtensions
 
 $InvCulture = [System.Globalization.CultureInfo]::InvariantCulture
 $Ratio16x9  = 16.0 / 9.0
+$Ratio16x10 = 16.0 / 10.0
+$Ratio20x9  = 20.0 / 9.0
 
 $CodecCatalog = @(
     [PSCustomObject]@{ Id="HEIF"; Name="HEIF Image Extensions"; PkgPattern="Microsoft.HEIFImageExtension";  StoreId="9PMMSR1CGPWG"; Exts=@(".heic",".heif",".avif"); Note=(Get-LocText "CodecNoteHEIF") }
@@ -20,8 +22,9 @@ $CodecCatalog = @(
 function Get-DefaultRules {
     return @(
         [PSCustomObject]@{ Id="1_1";      Name=(Get-LocText "Rule1x1Name");      Op1=">=";   Val1=1.00;       Expr1="1.00"; Op2="<";    Val2=1.06;       Expr2="1.06"; Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "Rule1x1Folder") }
-        [PSCustomObject]@{ Id="Standard"; Name=(Get-LocText "RuleUpTo16x9Name"); Op1=">=";   Val1=1.06;       Expr1="1.06"; Op2="<=";   Val2=$Ratio16x9; Expr2="16:9"; Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RuleUpTo16x9Folder") }
-        [PSCustomObject]@{ Id="Panorama"; Name=(Get-LocText "RulePanoramaName"); Op1=">";    Val1=$Ratio16x9; Expr1="16:9"; Op2="none"; Val2=999.0;      Expr2="";     Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RulePanoramaFolder") }
+        [PSCustomObject]@{ Id="Standard"; Name=(Get-LocText "RuleUpTo16x10Name"); Op1=">=";  Val1=1.06;       Expr1="1.06"; Op2="<=";   Val2=$Ratio16x10; Expr2="16:10"; Active=$true; IsCustom=$false; TargetFolder=(Get-LocText "RuleUpTo16x10Folder") }
+        [PSCustomObject]@{ Id="Wide";     Name=(Get-LocText "RuleWideName");     Op1=">";    Val1=$Ratio16x10; Expr1="16:10"; Op2="<=";  Val2=$Ratio20x9; Expr2="20:9"; Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RuleWideFolder") }
+        [PSCustomObject]@{ Id="Panorama"; Name=(Get-LocText "RulePanoramaName"); Op1=">";    Val1=$Ratio20x9; Expr1="20:9"; Op2="none"; Val2=999.0;      Expr2="";     Active=$true;  IsCustom=$false; TargetFolder=(Get-LocText "RulePanoramaFolder") }
         [PSCustomObject]@{ Id="All";      Name=(Get-LocText "RuleAllName");      Op1="none"; Val1=1.00;       Expr1="";     Op2="none"; Val2=999.0;      Expr2="";     Active=$false; IsCustom=$false; TargetFolder=(Get-LocText "RuleAllFolder") }
     )
 }
@@ -32,6 +35,7 @@ $script:IsRunning = $false
 $script:CancelRequested = $false
 $script:Rules = New-Object System.Collections.Generic.List[object]
 $script:RuleRows = @()
+$script:RulesViewShown = $true
 $script:FolderPool = New-Object System.Collections.Generic.List[string]
 $script:WindowIcon = $null
 $script:LastAnomaliesText = ""
@@ -47,6 +51,13 @@ $script:TargetPathFull = ""
 $script:UserPrefixRatioChecked = $true
 $script:PrefixDecimalComma = $false   # 1.60_ (dot) by default; 1,60_ is still recognized
 $script:StartAfterScan = $false
+# Folder levels: what the photos are sorted by ("ratio", "date", "orientation", "type"; levels 2-4 can be "none")
+$script:SortBy = "ratio"
+$script:SortThenBy = "none"
+$script:SortThenBy3 = "none"
+$script:SortThenBy4 = "none"
+$script:DateFormat = "ym"             # y = 2026, ym = 2026\2026-12, m = 2026-12, d = 2026-12-20, yd = 2026\2026-12-20
+$script:DateFormats = @("ym", "m", "y", "yd", "d")
 
 # Background async scanning state
 $script:ScanPowerShell = $null
@@ -73,7 +84,8 @@ function Request-DelayedSaveConfig {
 # Built-in rules: Id -> text keys of their name and default folder (used for language switching)
 $DefaultRuleKeys = @{
     "1_1"      = @("Rule1x1Name", "Rule1x1Folder")
-    "Standard" = @("RuleUpTo16x9Name", "RuleUpTo16x9Folder")
+    "Standard" = @("RuleUpTo16x10Name", "RuleUpTo16x10Folder")
+    "Wide"     = @("RuleWideName", "RuleWideFolder")
     "Panorama" = @("RulePanoramaName", "RulePanoramaFolder")
     "All"      = @("RuleAllName", "RuleAllFolder")
 }
@@ -82,13 +94,36 @@ function Get-AllLangValues([string]$Key) {
 }
 
 # A built-in rule whose name was never changed by the user gets the name in the current language.
-# Its folder is NOT renamed: it is a real folder on disk and photos would start going elsewhere.
+# Its folder: see Update-DefaultFolderNames.
 function Update-DefaultRuleNames {
     foreach ($r in $script:Rules) {
         if ($r.IsCustom -or -not $DefaultRuleKeys.ContainsKey([string]$r.Id)) { continue }
         $nameKey = $DefaultRuleKeys[[string]$r.Id][0]
         if ((Get-AllLangValues $nameKey) -contains $r.Name) { $r.Name = Get-LocText $nameKey }
     }
+}
+
+# After a language change the default folders get their name in the new language too, for all rules that use
+# them. A folder that already exists in the target keeps its name, otherwise photos would start going elsewhere.
+# Done once per change ($script:FolderLanguage is saved), so a name chosen later by the user is never replaced.
+$script:FolderLanguage = ""
+function Update-DefaultFolderNames([string]$TargetRoot) {
+    if ($script:FolderLanguage -eq $script:ActiveLangCode) { return }
+    foreach ($id in $DefaultRuleKeys.Keys) {
+        $key = $DefaultRuleKeys[$id][1]; $new = Get-LocText $key
+        foreach ($old in (Get-AllLangValues $key)) {
+            if ($old -eq $new) { continue }
+            $users = @($script:Rules | Where-Object { $_.TargetFolder -eq $old })
+            if (@($users | Where-Object { [string]$_.Id -eq $id -and -not $_.IsCustom }).Count -eq 0) { continue }
+            if (-not [string]::IsNullOrWhiteSpace($TargetRoot) -and [System.IO.Directory]::Exists((Join-Path $TargetRoot $old))) { continue }
+            foreach ($r in $users) { $r.TargetFolder = $new }
+            $i = $script:FolderPool.IndexOf($old)
+            if ($script:FolderPool.IndexOf($new) -ge 0) { if ($i -ge 0) { $script:FolderPool.RemoveAt($i) } }
+            elseif ($i -ge 0) { $script:FolderPool[$i] = $new }
+            else { [void]$script:FolderPool.Add($new) }
+        }
+    }
+    $script:FolderLanguage = $script:ActiveLangCode
 }
 
 # Older versions added the default folders of every language to the folder list on each refresh.
@@ -337,6 +372,19 @@ function Get-UniqueFilePath([string]$TargetPath) {
     return $c
 }
 
+# Edit files (.xmp) that belong to a photo: "IMG_1.dng.xmp" always, "IMG_1.xmp" too. When a RAW and a JPG share
+# the name, "IMG_1.xmp" belongs to the RAW file (Lightroom / Camera Raw keep the edits of a JPG inside the JPG).
+function Get-SidecarFiles([System.IO.FileInfo]$Photo) {
+    $full = $Photo.FullName + ".xmp"
+    if ([System.IO.File]::Exists($full)) { [PSCustomObject]@{ Path=$full; Ext=".xmp"; FullName=$true } }
+    $base = Join-Path $Photo.DirectoryName ([System.IO.Path]::GetFileNameWithoutExtension($Photo.Name))
+    if (-not [System.IO.File]::Exists($base + ".xmp")) { return }
+    if ($RawExtensions -notcontains $Photo.Extension.ToLowerInvariant()) {
+        foreach ($re in $RawExtensions) { if ([System.IO.File]::Exists($base + $re)) { return } }
+    }
+    [PSCustomObject]@{ Path=($base + ".xmp"); Ext=".xmp"; FullName=$false }
+}
+
 function Parse-AspectRatioInput([string]$Text) {
     if ([string]::IsNullOrWhiteSpace($Text) -or $Text.Length -gt 20) { return $null }
     $clean = $Text.Trim().Replace(',', '.')
@@ -362,7 +410,7 @@ function Format-Num([double]$V) { return $V.ToString("0.####", $InvCulture) }
 # Ratio for people: well-known ratios by name (16:9, 4:3...), other values as a number with the
 # decimal separator of the app language (1,06). Format-Num stays for values put into edit boxes.
 $script:KnownRatios = @(
-    @{ V=1.0; T="1:1" }, @{ V=1.25; T="5:4" }, @{ V=(4.0/3.0); T="4:3" }, @{ V=1.5; T="3:2" },
+    @{ V=1.0; T="1:1" }, @{ V=1.25; T="5:4" }, @{ V=(4.0/3.0); T="4:3" }, @{ V=1.5; T="3:2" }, @{ V=1.6; T="16:10" }, @{ V=(5.0/3.0); T="5:3" },
     @{ V=(16.0/9.0); T="16:9" }, @{ V=2.0; T="2:1" }, @{ V=(20.0/9.0); T="20:9" }, @{ V=(21.0/9.0); T="21:9" }, @{ V=3.0; T="3:1" }
 )
 function Format-Decimal([double]$V, [string]$Pattern = "0.####") {
@@ -387,6 +435,9 @@ function Format-PhotoCount([int]$N, [switch]$Object) {
     return (Get-LocText $key $N)
 }
 
+# "12 folders" in the form that follows "Photos go into"
+function Format-FolderCount([int]$N) { return (Get-LocText $(if ($N -eq 1) { "Folders1" } else { "FoldersN" }) $N) }
+
 # Remaining time while sorting: "about 1 min 05 s" (empty until there is enough data for an estimate)
 function Format-Eta($Stopwatch, [int]$Done, [int]$Total) {
     if ($Done -lt 3 -or $Stopwatch.Elapsed.TotalSeconds -lt 2 -or $Done -ge $Total) { return "" }
@@ -395,16 +446,70 @@ function Format-Eta($Stopwatch, [int]$Done, [int]$Total) {
     return (Get-LocText "EtaLeft" $t)
 }
 
-# Image sizes read during the folder scan are kept for the whole session (path + size + time
+# Image info read during the folder scan is kept for the whole session (path + size + time
 # must match), so the sorting itself and repeated scans do not read the same files again.
 $script:RatioCache = @{}
-function Get-DimsCached([System.IO.FileInfo]$File) {
+function Get-ImageInfoCached([System.IO.FileInfo]$File) {
     $c = $script:RatioCache[$File.FullName]
-    if ($null -ne $c -and $c.Len -eq $File.Length -and $c.Ticks -eq $File.LastWriteTimeUtc.Ticks -and $c.W -gt 0) { return @($c.W, $c.H) }
-    $dims = Get-ImageDimensions $File.FullName $File.Extension.ToLowerInvariant()
-    $script:RatioCache[$File.FullName] = [PSCustomObject]@{ Len=$File.Length; Ticks=$File.LastWriteTimeUtc.Ticks; W=$dims[0]; H=$dims[1] }
-    return $dims
+    if ($null -ne $c -and $c.Len -eq $File.Length -and $c.Ticks -eq $File.LastWriteTimeUtc.Ticks -and $c.W -gt 0) { return $c }
+    $inf = Read-ImageInfo $File.FullName ($StandardExtensions -contains $File.Extension.ToLowerInvariant())
+    $c = [PSCustomObject]@{ Len=$File.Length; Ticks=$File.LastWriteTimeUtc.Ticks; W=$inf.W; H=$inf.H; Date=$inf.Date }
+    $script:RatioCache[$File.FullName] = $c
+    return $c
 }
+
+# Date in a file name as phones and WhatsApp write it: IMG_20261220_101500.jpg, IMG-20261220-WA0001.jpg,
+# 2026-12-20 10.15.jpg. Returns "yyyy-MM-dd" or "". Self-contained: also used by the background scan.
+function Get-DateFromName([string]$FileName) {
+    $m = [regex]::Match($FileName, '(?<!\d)((?:19|20)\d\d)([-_.]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d)')
+    if (-not $m.Success) { return "" }
+    $d = [DateTime]::MinValue
+    $s = $m.Groups[1].Value + "-" + $m.Groups[3].Value + "-" + $m.Groups[4].Value
+    if (-not [DateTime]::TryParseExact($s, "yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { return "" }
+    if ($d -gt [DateTime]::Today.AddDays(1)) { return "" }
+    return $s
+}
+
+# ==============================================================================
+# Folder levels (sort by / then by)
+# ==============================================================================
+function Get-ActiveSortLevels {
+    $res = @()
+    foreach ($lv in @($script:SortBy, $script:SortThenBy, $script:SortThenBy3, $script:SortThenBy4)) {
+        if ($lv -and $lv -ne "none" -and ($res -notcontains $lv)) { $res += $lv }
+    }
+    return $res
+}
+function Test-SortUses([string]$Key) { return ((Get-ActiveSortLevels) -contains $Key) }
+
+# Portrait / landscape / square (the square limit is the same as in the default "1x1 Square" rule)
+function Get-OrientationKey([double]$W, [double]$H) {
+    if ($W -le 0 -or $H -le 0) { return "" }
+    if (([Math]::Max($W, $H) / [Math]::Min($W, $H)) -lt 1.06) { return "Square" }
+    if ($H -gt $W) { return "Portrait" }
+    return "Landscape"
+}
+
+function Format-DateFolder([string]$Date, [string]$Format = $script:DateFormat) {
+    if ($Date.Length -lt 10) { return (Get-LocText "FolderNoDate") }
+    $y = $Date.Substring(0, 4); $m = $Date.Substring(0, 7)
+    switch ($Format) { "y" { return $y } "m" { return $m } "d" { return $Date } "yd" { return "$y\$Date" } default { return "$y\$m" } }
+}
+
+# Folder of one photo relative to the target, e.g. "2026\2026-12\Panorama"
+function Get-LevelPath([string]$RuleFolder, [string]$Orientation, [string]$Date, [string]$Ext = "") {
+    $parts = @()
+    foreach ($lv in (Get-ActiveSortLevels)) {
+        switch ($lv) {
+            "ratio"       { $parts += $RuleFolder.Trim() }
+            "date"        { $parts += (Format-DateFolder $Date) }
+            "orientation" { if ($Orientation) { $parts += (Get-LocText "Folder$Orientation") } }
+            "type"        { if ($Ext) { $parts += $Ext.TrimStart('.').ToUpperInvariant() } }
+        }
+    }
+    return ($parts -join '\')
+}
+
 # Ratio prefix in file names: "1,40_name.jpg" (decimal comma, default) or "1.40_name.jpg" (setting PrefixDecimalComma)
 function Format-RatioPrefix([double]$Ratio) {
     $s = $Ratio.ToString("0.00", $InvCulture)
@@ -459,21 +564,45 @@ function Sort-RulesList($List) {
     foreach ($s in $sorted) { [void]$List.Add($s) }
 }
 
-function Get-ImageDimensions([string]$FilePath, [string]$Ext) {
-    $fs = $null; $img = $null
+# Size (as displayed: a photo rotated by its EXIF tag has width and height swapped) and date taken ("yyyy-MM-dd" or "").
+# Throws when the image cannot be opened (e.g. a missing codec). Self-contained: also used by the background scan.
+function Read-ImageInfo([string]$FilePath, [bool]$UseGdi) {
+    if ($FilePath -match '\.tiff?$') { $UseGdi = $false }   # GDI+ does not see the date taken in TIFF files
+    $fs = $null; $img = $null; $rot = 1; $raw = ""
     try {
         $fs = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-        if ($StandardExtensions -contains $Ext) {
+        if ($UseGdi) {
             $img = [System.Drawing.Image]::FromStream($fs, $false, $false)
-            return @([double]$img.Width, [double]$img.Height)
+            $w = [double]$img.Width; $h = [double]$img.Height
+            $ids = $img.PropertyIdList
+            if ($ids -contains 274) { try { $rot = [int][BitConverter]::ToUInt16($img.GetPropertyItem(274).Value, 0) } catch {} }
+            foreach ($id in 36867, 36868) {
+                if (-not $raw -and $ids -contains $id) { try { $raw = [System.Text.Encoding]::ASCII.GetString($img.GetPropertyItem($id).Value) } catch {} }
+            }
         } else {
             $dec = [System.Windows.Media.Imaging.BitmapDecoder]::Create($fs, [System.Windows.Media.Imaging.BitmapCreateOptions]::DelayCreation, [System.Windows.Media.Imaging.BitmapCacheOption]::None)
-            $fr = $dec.Frames[0]
-            return @([double]$fr.PixelWidth, [double]$fr.PixelHeight)
+            $fr = $dec.Frames[0]; $w = [double]$fr.PixelWidth; $h = [double]$fr.PixelHeight
+            $md = $null; try { $md = $fr.Metadata } catch {}
+            if ($null -ne $md) {
+                try { $v = $md.GetQuery("/ifd/{ushort=274}"); if ($null -ne $v) { $rot = [int]$v } } catch {}
+                foreach ($q in "/ifd/exif/{ushort=36867}", "/ifd/exif/{ushort=36868}") {
+                    if (-not $raw) { try { $raw = [string]$md.GetQuery($q) } catch {} }
+                }
+            }
         }
+        if ($rot -ge 5 -and $rot -le 8) { $t = $w; $w = $h; $h = $t }
+        # "2026:12:20 10:15:00" - empty, zero or future dates (camera with a wrong clock) count as unknown
+        $date = ""; $d = [DateTime]::MinValue
+        $m = [regex]::Match($raw, '^\s*(\d{4})[:\-/.](\d\d)[:\-/.](\d\d)')
+        if ($m.Success) {
+            $s = $m.Groups[1].Value + "-" + $m.Groups[2].Value + "-" + $m.Groups[3].Value
+            if ([DateTime]::TryParseExact($s, "yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$d) -and
+                $d.Year -ge 1900 -and $d -le [DateTime]::Today.AddDays(1)) { $date = $s }
+        }
+        return [PSCustomObject]@{ W=$w; H=$h; Date=$date }
     } finally {
         if ($null -ne $img) { $img.Dispose() }
-        if ($null -ne $fs)  { $fs.Dispose() }
+        if ($null -ne $fs) { $fs.Dispose() }
     }
 }
 
