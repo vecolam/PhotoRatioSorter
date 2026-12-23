@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1
+
+- Fixed: in the drop-down lists only the first choice was readable, the others were blank.
+
 ## 2.5.0 – new name: Sort My Shots
 
 - **Photo Ratio Sorter is now Sort My Shots**, because it has long sorted by more than the ratio. The installer replaces the old version and keeps your settings, presets and the Undo history; the right-click entry changes to *Open in Sort My Shots*. Portable version: copy `app\data` from the old folder.

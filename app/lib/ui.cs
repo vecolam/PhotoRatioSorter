@@ -268,7 +268,10 @@ public static class UiText {
         return s;
     }
     public static void DrawText(Graphics g, string text, Font font, Rectangle r, Color c, TextFormatFlags f) {
-        if (!Bundled(font)) { TextRenderer.DrawText(g, text, font, r, c, f); return; }
+        if (!Bundled(font)) {
+            // Without the flag GDI ignores the origin of g: in a buffer for a single row the text would land outside of it
+            TextRenderer.DrawText(g, text, font, r, c, f | TextFormatFlags.PreserveGraphicsTranslateTransform); return;
+        }
         TextRenderingHint old = g.TextRenderingHint; g.TextRenderingHint = HintFor(font);
         using (StringFormat s = Format(f)) using (SolidBrush b = new SolidBrush(c)) g.DrawString(text, font, b, r, s);
         g.TextRenderingHint = old;

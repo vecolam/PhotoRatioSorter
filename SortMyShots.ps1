@@ -6,7 +6,7 @@ Add-Type -AssemblyName PresentationCore
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.5.0"
+$AppVersion = "2.5.1"
 $AppAuthor  = "vecolam"
 $AppUserModelId = "vecolam.SortMyShots"   # identity on the taskbar, the same as in tools\installer\SortMyShots.iss
 $AppReleasesUrl = "https://github.com/vecolam/SortMyShots/releases"
