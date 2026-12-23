@@ -1,11 +1,11 @@
-﻿# Draws the app icon (three photo shapes: portrait, square, panorama) and saves app\PhotoRatioSorter.ico
+﻿# Draws the app icon (three photo shapes: portrait, square, panorama) and saves app\SortMyShots.ico
 # with sizes 16-256 px. Small sizes are stored as 32-bit bitmaps, 256 px as PNG (standard .ico layout).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\make-icon.ps1 [-PreviewPng path.png]
 param([string]$PreviewPng = "")
 Add-Type -AssemblyName System.Drawing
 
 $root   = Split-Path -Parent $PSScriptRoot
-$icoOut = Join-Path $root "app\PhotoRatioSorter.ico"
+$icoOut = Join-Path $root "app\SortMyShots.ico"
 $bg = [System.Drawing.ColorTranslator]::FromHtml("#2B2B2E")
 $fg = [System.Drawing.ColorTranslator]::FromHtml("#D4D4D8")
 

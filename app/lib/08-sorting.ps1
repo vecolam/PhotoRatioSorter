@@ -1,5 +1,5 @@
-﻿# Photo Ratio Sorter - Start/Stop button: analysis, confirmation, sorting, Undo history
-# Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
+﻿# Sort My Shots - Start/Stop button: analysis, confirmation, sorting, Undo history
+# Loaded by SortMyShots.ps1 (dot-sourced, shares its variables). Do not run on its own.
 
 # ==============================================================================
 # Combined Action Button (Start / Stop), Confirmation & Execution Loop
@@ -364,6 +364,15 @@ $btnAction.Add_Click({
         if ($gapPhotos.Count -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmOutOfRules" $gapPhotos.Count) 4)) }
         $noDateCnt = if ($needDate) { @($plan | Where-Object { $_.NoDate }).Count } else { 0 }
         if ($noDateCnt -gt 0) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmNoDate" $noDateCnt) 4)) }
+        # Copies (and a move to another drive) need free space; videos fill a drive quickly
+        if (-not $isRenameOnly) {
+            $dstRoot = [System.IO.Path]::GetPathRoot($(if ($eachSubMode) { $sourceDir } else { $targetRoot }))
+            if (-not $isMove -or $dstRoot -ne [System.IO.Path]::GetPathRoot($sourceDir)) {
+                $needBytes = 0.0; foreach ($p in $plan) { $needBytes += $p.SourceFile.Length }
+                $freeBytes = -1.0; try { $freeBytes = [double]([System.IO.DriveInfo]::new($dstRoot)).AvailableFreeSpace } catch {}
+                if ($freeBytes -ge 0 -and $needBytes -gt $freeBytes) { [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmNoSpace" (Format-FileSize $needBytes) (Format-FileSize $freeBytes)) 4)) }
+            }
+        }
         if ($dups.Count -gt 0) {
             $dupActText = switch ($dupAct) { "Skip" { Get-LocText "BtnDupSkip" } "Overwrite" { Get-LocText "BtnDupOverwrite" } default { Get-LocText "BtnDupRename" } }
             [void]$notes.Add((& $rowRtf (Get-LocText "ConfirmDuplicates" $existingCnt $dupActText) 4))
@@ -377,10 +386,10 @@ $btnAction.Add_Click({
         [void]$rtf.Append("}")
 
         $dlgConfirm = New-Object System.Windows.Forms.Form -Property @{
-            Text=(Get-LocText "ConfirmTitle"); Size="760,560"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; ShowInTaskbar=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+            Text=(Get-LocText "ConfirmTitle"); Size="760,560"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; ShowInTaskbar=$false; Font=(New-AppFont 9.75)
             BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
         }
-        Set-DialogDarkTitle $dlgConfirm
+        Set-DialogStyle $dlgConfirm
 
         $cw = $dlgConfirm.ClientSize.Width; $ch = $dlgConfirm.ClientSize.Height
         $pnlConfBorder = New-Object System.Windows.Forms.Panel -Property @{ Location="14,14"; Size=(New-Object System.Drawing.Size(($cw - 28), ($ch - 86))); BackColor=$script:Theme.CardBorder }
@@ -388,10 +397,10 @@ $btnAction.Add_Click({
             Location="15,15"; Size=(New-Object System.Drawing.Size(($cw - 30), ($ch - 88))); ReadOnly=$true; TabStop=$false; BorderStyle="None"; DetectUrls=$false
             BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary
         }
-        $bFont = New-Object System.Drawing.Font("Segoe UI",10,[System.Drawing.FontStyle]::Bold)
-        $btnCancelExec = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Size="130,40"; Location=(New-Object System.Drawing.Point(($cw - 145), ($ch - 56))); FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary; Font=New-Object System.Drawing.Font("Segoe UI",10) }
+        $bFont = (New-AppFont 10.5 -Bold)
+        $btnCancelExec = New-Object UiButton -Property @{ Text=(Get-LocText "BtnCancel"); Size="130,40"; Location=(New-Object System.Drawing.Point(($cw - 145), ($ch - 56))); FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary; Font=(New-AppFont 10.5) }
         $btnCancelExec.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
-        $btnProceed = New-Object System.Windows.Forms.Button -Property @{ Text=$actText; Size="300,40"; Location=(New-Object System.Drawing.Point(($cw - 455), ($ch - 56))); FlatStyle="Flat"; DialogResult="OK"; AutoEllipsis=$true; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText; Font=$bFont }
+        $btnProceed = New-Object UiButton -Property @{ Text=$actText; Size="300,40"; Location=(New-Object System.Drawing.Point(($cw - 455), ($ch - 56))); FlatStyle="Flat"; DialogResult="OK"; AutoEllipsis=$true; BackColor=$script:Theme.Accent; ForeColor=$script:Theme.AccentText; Font=$bFont }
         $btnProceed.FlatAppearance.BorderSize = 0
         $dlgConfirm.Controls.AddRange(@($txtConfirm, $pnlConfBorder, $btnProceed, $btnCancelExec))
         $dlgConfirm.AcceptButton = $btnProceed; $dlgConfirm.CancelButton = $btnCancelExec
@@ -461,8 +470,7 @@ $btnAction.Add_Click({
                 [System.IO.File]::Move($To, $backupPath)
             }
             try {
-                if ($isMoveOrRename) { Move-Item -LiteralPath $From -Destination $To -ErrorAction Stop }
-                else { Copy-Item -LiteralPath $From -Destination $To -ErrorAction Stop }
+                Invoke-FileTransfer $From $To $isMoveOrRename
             } catch {
                 # Put the original back if the new file could not take its place
                 if ($backupPath -and (Test-Path -LiteralPath $backupPath) -and -not (Test-Path -LiteralPath $To)) {
@@ -478,12 +486,17 @@ $btnAction.Add_Click({
             [void]$writtenThisRun.Add($To)
         }
 
+        # The time left is estimated from the amount of data: one video can be as big as hundreds of photos
+        $kbTotal = 0; foreach ($p in $plan) { $kbTotal += [int]($p.SourceFile.Length / 1KB) + 1 }
+        $kbDone = 0; $sizes = @($plan | ForEach-Object { [int]($_.SourceFile.Length / 1KB) + 1 })
         $sidecarCnt = 0
         for ($idx = 0; $idx -lt $plan.Count; $idx++) {
             [System.Windows.Forms.Application]::DoEvents()
             if ($script:CancelRequested) { break }
             $it = $plan[$idx]
-            $lblStatus.Text = "$progVerb ($($idx+1) / $($plan.Count))$(Format-Eta $swExec $idx $plan.Count): $($it.SourceFile.Name)"
+            $lblStatus.Text = "$progVerb ($($idx+1) / $($plan.Count))$(Format-Eta $swExec $kbDone $kbTotal): $($it.SourceFile.Name)"
+            if ($sizes[$idx] -ge 100MB / 1KB) { $lblStatus.Text += " (" + (Format-FileSize ($sizes[$idx] * 1KB)) + ")" }
+            $kbDone += $sizes[$idx]
             $progressBar.Value = $idx + 1
 
             $finalDest = $it.DestPath

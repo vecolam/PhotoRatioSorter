@@ -1,4 +1,4 @@
 # Launcher is built by tools\build-launcher.ps1 (shipped in the release ZIP, not kept in git)
-/PhotoRatioSorter.exe
+/SortMyShots.exe
 # Release ZIPs (tools\build-release.ps1)
 /dist/

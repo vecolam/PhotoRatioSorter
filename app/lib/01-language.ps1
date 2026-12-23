@@ -1,5 +1,5 @@
-﻿# Photo Ratio Sorter - Texts: loads app\lang\*.json and provides Get-LocText
-# Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
+﻿# Sort My Shots - Texts: loads app\lang\*.json and provides Get-LocText
+# Loaded by SortMyShots.ps1 (dot-sourced, shares its variables). Do not run on its own.
 
 # ==============================================================================
 # Localization: all texts live in app\lang\*.json (en.json is the fallback)
@@ -39,15 +39,10 @@ function Initialize-Localization([string]$RequestedLang = "Auto") {
                         $strMap[$prop.Name] = [string]$prop.Value
                     }
                 }
-                $helpArr = @()
-                if ($null -ne $parsed.HelpSections -and $parsed.HelpSections.Count -gt 0) {
-                    foreach ($hs in $parsed.HelpSections) {
-                        $helpArr += @{ Title=[string]$hs.Title; Bullets=@($hs.Bullets | ForEach-Object { [string]$_ }) }
-                    }
-                }
+                $helpArr = @($parsed.HelpTabs | Where-Object { $null -ne $_ })
 
                 $script:AvailableLanguages[$code] = [PSCustomObject]@{
-                    Code=$code; Name=$name; MatchCultures=$cultures; Strings=$strMap; HelpSections=$helpArr
+                    Code=$code; Name=$name; MatchCultures=$cultures; Strings=$strMap; HelpTabs=$helpArr
                 }
             } catch {}
         }
@@ -85,10 +80,10 @@ function Initialize-Localization([string]$RequestedLang = "Auto") {
         foreach ($k in $langObj.Strings.Keys) { $script:LocStrings[$k] = $langObj.Strings[$k] }
     }
 
-    if ($null -ne $langObj -and $null -ne $langObj.HelpSections -and $langObj.HelpSections.Count -gt 0) {
-        $script:LocHelp = $langObj.HelpSections
+    if ($null -ne $langObj -and $null -ne $langObj.HelpTabs -and $langObj.HelpTabs.Count -gt 0) {
+        $script:LocHelp = $langObj.HelpTabs
     } elseif ($null -ne $enObj) {
-        $script:LocHelp = $enObj.HelpSections
+        $script:LocHelp = $enObj.HelpTabs
     } else {
         $script:LocHelp = @()
     }

@@ -5,23 +5,11 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName PresentationCore
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-if (-not ([System.Management.Automation.PSTypeName]'Win32Dwm').Type) {
-    Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public static class Win32Dwm {
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
-    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-}
-"@
-}
-
 # Program version: raise it with every change given to users (shown in the window title)
-$AppVersion = "2.4.0"
+$AppVersion = "2.5.0"
 $AppAuthor  = "vecolam"
-$AppReleasesUrl = "https://github.com/vecolam/PhotoRatioSorter/releases"
+$AppUserModelId = "vecolam.SortMyShots"   # identity on the taskbar, the same as in tools\installer\SortMyShots.iss
+$AppReleasesUrl = "https://github.com/vecolam/SortMyShots/releases"
 
 $ScriptPath = $MyInvocation.MyCommand.Path
 $ScriptName = [System.IO.Path]::GetFileName($ScriptPath)
@@ -30,6 +18,7 @@ $ScriptDir  = Split-Path -Parent $ScriptPath
 # Everything except this script and the launcher lives in the "app" subfolder:
 #   app\lib   - program parts loaded by this script
 #   app\lang  - texts (en.json, sk.json, ...)
+#   app\fonts - fonts of the window (SIL Open Font License)
 #   app\data  - settings, Undo history and error log (created automatically)
 $AppDir       = Join-Path $ScriptDir "app"
 $LibDir       = Join-Path $AppDir "lib"
@@ -38,13 +27,14 @@ $DataDir      = Join-Path $AppDir "data"
 $ConfigPath   = Join-Path $DataDir "config.json"
 $LogPath      = Join-Path $DataDir "sorting_errors.log"
 $UndoPath     = Join-Path $DataDir "last_action.json"
-$IconPath     = Join-Path $AppDir "PhotoRatioSorter.ico"
-$LauncherPath = Join-Path $ScriptDir "PhotoRatioSorter.exe"   # starts the app without a console window (tools\build-launcher.ps1)
+$IconPath     = Join-Path $AppDir "SortMyShots.ico"
+$FontDir      = Join-Path $AppDir "fonts"
+$LauncherPath = Join-Path $ScriptDir "SortMyShots.exe"   # starts the app without a console window (tools\build-launcher.ps1)
 
 # Hidden folder (inside the target folder) that keeps files replaced by "Overwrite" until Undo or the next run
-$BackupDirName = ".PhotoRatioSorter_overwritten"
-# Every backup folder starts with this (older versions used ".PhotoRatioSorter_prepisane" - still recognized)
-$BackupDirPrefix = ".PhotoRatioSorter_"
+$BackupDirName = ".SortMyShots_overwritten"
+# Every backup folder starts with one of these (the second one is from versions before 2.5, when the app was called Photo Ratio Sorter)
+$BackupDirPrefixes = @(".SortMyShots_", ".PhotoRatioSorter_")
 
 if (-not [System.IO.Directory]::Exists($DataDir)) { [void][System.IO.Directory]::CreateDirectory($DataDir) }
 # One-time migration: older versions kept their files next to the script
@@ -56,23 +46,26 @@ foreach ($oldName in @("config.json", "last_action.json", "sorting_errors.log"))
     }
 }
 
-$IpcStatePath = Join-Path $env:TEMP "PhotoRatioSorter_state.json"
-$IpcReqPath   = Join-Path $env:TEMP "PhotoRatioSorter_req.txt"
+$IpcStatePath = Join-Path $env:TEMP "SortMyShots_state.json"
+$IpcReqPath   = Join-Path $env:TEMP "SortMyShots_req.txt"
 
 $script:QuitApp = $false
 $script:RestartRequested = $false
-$RegDirKey = "HKCU:\Software\Classes\Directory\shell\PhotoRatioSorter"
-$RegBgKey  = "HKCU:\Software\Classes\Directory\Background\shell\PhotoRatioSorter"
+$RegDirKey = "HKCU:\Software\Classes\Directory\shell\SortMyShots"
+$RegBgKey  = "HKCU:\Software\Classes\Directory\Background\shell\SortMyShots"
+# Right-click entries under the old name of the app; Repair-ContextMenu replaces them
+$OldRegKeys = @("HKCU:\Software\Classes\Directory\shell\PhotoRatioSorter", "HKCU:\Software\Classes\Directory\Background\shell\PhotoRatioSorter")
 
 # ==============================================================================
 # Program parts (app\lib\*.ps1) are loaded in order into this script's scope
 # ==============================================================================
-foreach ($part in @("01-language.ps1", "02-theme-and-startup.ps1", "03-rules-and-helpers.ps1", "04-dialogs.ps1", "05-main-window.ps1", "06-controls.ps1", "07-undo.ps1", "08-sorting.ps1")) {
+foreach ($part in @("ui.cs", "01-language.ps1", "02-theme-and-startup.ps1", "03-rules-and-helpers.ps1", "04-dialogs.ps1", "05-main-window.ps1", "06-controls.ps1", "07-undo.ps1", "08-sorting.ps1")) {
     $partPath = Join-Path $LibDir $part
     if (-not (Test-Path -LiteralPath $partPath)) {
-        [System.Windows.Forms.MessageBox]::Show("Missing program file:`r`n$partPath`r`n`r`nPlease restore the 'app' folder next to PhotoRatioSorter.ps1.", "Photo Ratio Sorter", "OK", "Error") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Missing program file:`r`n$partPath`r`n`r`nPlease restore the 'app' folder next to SortMyShots.ps1.", "Sort My Shots", "OK", "Error") | Out-Null
         exit 1
     }
+    if ($part -eq "ui.cs") { Add-Type -TypeDefinition ([System.IO.File]::ReadAllText($partPath)) -ReferencedAssemblies System.Windows.Forms, System.Drawing; [UiTaskbar]::SetProcess($AppUserModelId); continue }
     . $partPath
     if ($script:QuitApp) { exit }   # a part asked to quit (another window is already open, missing files)
 }

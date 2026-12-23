@@ -1,5 +1,5 @@
-﻿# Photo Ratio Sorter - Undo button
-# Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
+﻿# Sort My Shots - Undo button
+# Loaded by SortMyShots.ps1 (dot-sourced, shares its variables). Do not run on its own.
 
 # ==============================================================================
 # UNDO Button (Safe Undo with file size & timestamp verification)
@@ -64,18 +64,18 @@ $btnUndo.Add_Click({
     [void]$sbUndo.AppendLine((Get-LocText "UndoFinalQuestion"))
 
     $dlgUndo = New-Object System.Windows.Forms.Form -Property @{
-        Text=(Get-LocText "UndoDlgTitle"); Size="700,480"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=New-Object System.Drawing.Font("Segoe UI",9)
+        Text=(Get-LocText "UndoDlgTitle"); Size="700,480"; StartPosition="CenterParent"; FormBorderStyle="FixedDialog"; MaximizeBox=$false; MinimizeBox=$false; Font=(New-AppFont 9.75)
         BackColor=$script:Theme.WindowBg; ForeColor=$script:Theme.TextPrimary
     }
-    Set-DialogDarkTitle $dlgUndo
+    Set-DialogStyle $dlgUndo
 
     $txtU = New-Object System.Windows.Forms.TextBox -Property @{
         Location="15,15"; Size="655,365"; Multiline=$true; ReadOnly=$true; ScrollBars="Both"; WordWrap=$false; TabStop=$false
         BackColor=$script:Theme.InnerBg; ForeColor=$script:Theme.TextPrimary; Text=$sbUndo.ToString()
     }
-    $bUndoGo = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnUndoExecute"); Location="400,394"; Size="140,34"; FlatStyle="Flat"; DialogResult="OK"; BackColor=$script:Theme.DangerBg; ForeColor=$script:Theme.DangerText }
+    $bUndoGo = New-Object UiButton -Property @{ Text=(Get-LocText "BtnUndoExecute"); Location="400,394"; Size="140,34"; FlatStyle="Flat"; DialogResult="OK"; BackColor=$script:Theme.DangerBg; ForeColor=$script:Theme.DangerText }
     $bUndoGo.FlatAppearance.BorderSize = 0
-    $bUndoCan = New-Object System.Windows.Forms.Button -Property @{ Text=(Get-LocText "BtnCancel"); Location="550,394"; Size="120,34"; FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
+    $bUndoCan = New-Object UiButton -Property @{ Text=(Get-LocText "BtnCancel"); Location="550,394"; Size="120,34"; FlatStyle="Flat"; DialogResult="Cancel"; BackColor=$script:Theme.ButtonBg; ForeColor=$script:Theme.TextPrimary }
     $bUndoCan.FlatAppearance.BorderColor = $script:Theme.ButtonBorder
     $dlgUndo.Controls.AddRange(@($txtU,$bUndoGo,$bUndoCan)); $dlgUndo.AcceptButton=$bUndoGo; $dlgUndo.CancelButton=$bUndoCan
     $dlgUndo.Add_Shown({ Clear-DialogTextSelection $dlgUndo $bUndoGo })
@@ -85,6 +85,8 @@ $btnUndo.Add_Click({
     Start-ErrorLogSection "Undo"
     $restored = 0; $removedDirs = 0; $undoErrs = 0; $skippedModified = 0; $restoredBackups = 0
 
+    # A big video is moved back in the background: the window must not start or close anything meanwhile
+    $script:IsRunning = $true; $form.Enabled = $false; $form.UseWaitCursor = $true
     for ($i = $ops.Count - 1; $i -ge 0; $i--) {
         $op = $ops[$i]
         if (& $noBackup $op) { continue }
@@ -102,7 +104,7 @@ $btnUndo.Add_Click({
                     $srcParent = [System.IO.Path]::GetDirectoryName($op.Source)
                     if (-not [System.IO.Directory]::Exists($srcParent)) { [void][System.IO.Directory]::CreateDirectory($srcParent) }
                     if (-not (Test-Path -LiteralPath $op.Source)) {
-                        Move-Item -LiteralPath $op.Destination -Destination $op.Source
+                        Invoke-FileTransfer ([string]$op.Destination) ([string]$op.Source) $true
                         $restored++
                     } else {
                         $undoErrs++; Write-ErrorLog "Undo (Move/Rename): Another file already exists at original path '$($op.Source)'."
@@ -123,6 +125,7 @@ $btnUndo.Add_Click({
             $undoErrs++; Write-ErrorLog "Undo error for '$($op.Destination)': $($_.Exception.Message)"
         }
     }
+    $script:IsRunning = $false; $form.Enabled = $true; $form.UseWaitCursor = $false
 
     # Backups that could not be put back (e.g. the file was edited meanwhile) go to the Recycle Bin instead of lingering hidden
     foreach ($op in $ops) {

@@ -1,5 +1,5 @@
-// Photo Ratio Sorter - launcher (PhotoRatioSorter.exe)
-// Starts PhotoRatioSorter.ps1 from the same folder in Windows PowerShell without a console window.
+// Sort My Shots - launcher (SortMyShots.exe)
+// Starts SortMyShots.ps1 from the same folder in Windows PowerShell without a console window.
 // The first argument (a folder from the Explorer right-click menu) is passed on as -InitialFolder.
 // Build: tools\build-launcher.ps1 (uses the C# compiler that comes with Windows / .NET Framework 4)
 using System;
@@ -8,9 +8,9 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Photo Ratio Sorter")]
-[assembly: AssemblyProduct("Photo Ratio Sorter")]
-[assembly: AssemblyDescription("Sorts photos into folders by aspect ratio")]
+[assembly: AssemblyTitle("Sort My Shots")]
+[assembly: AssemblyProduct("Sort My Shots")]
+[assembly: AssemblyDescription("Sorts photos and videos into folders")]
 
 static class Launcher
 {
@@ -18,11 +18,11 @@ static class Launcher
     static int Main(string[] args)
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
-        string script = Path.Combine(dir, "PhotoRatioSorter.ps1");
+        string script = Path.Combine(dir, "SortMyShots.ps1");
         if (!File.Exists(script))
         {
-            MessageBox.Show("PhotoRatioSorter.ps1 was not found next to this program:\n" + dir,
-                "Photo Ratio Sorter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("SortMyShots.ps1 was not found next to this program:\n" + dir,
+                "Sort My Shots", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
 
@@ -46,7 +46,7 @@ static class Launcher
         catch (Exception ex)
         {
             MessageBox.Show("Could not start Windows PowerShell:\n" + ex.Message,
-                "Photo Ratio Sorter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "Sort My Shots", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

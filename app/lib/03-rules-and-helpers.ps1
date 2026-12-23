@@ -1,10 +1,12 @@
-﻿# Photo Ratio Sorter - Constants, app state, file/folder helpers, ratio rules and their gap/overlap checks
-# Loaded by PhotoRatioSorter.ps1 (dot-sourced, shares its variables). Do not run on its own.
+﻿# Sort My Shots - Constants, app state, file/folder helpers, ratio rules and their gap/overlap checks
+# Loaded by SortMyShots.ps1 (dot-sourced, shares its variables). Do not run on its own.
 
 $StandardExtensions = @(".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif")
 $RawExtensions      = @(".dng", ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".sr2", ".orf", ".rw2", ".raf", ".pef", ".srw")
 $WicExtensions      = @(".heic", ".heif", ".webp", ".avif") + $RawExtensions
-$SupportedExtensions = $StandardExtensions + $WicExtensions
+$VideoExtensions    = @(".mp4", ".mov", ".m4v", ".3gp", ".avi")
+$PhotoExtensions    = $StandardExtensions + $WicExtensions
+$SupportedExtensions = $PhotoExtensions + $VideoExtensions
 
 $InvCulture = [System.Globalization.CultureInfo]::InvariantCulture
 $Ratio16x9  = 16.0 / 9.0
@@ -51,7 +53,7 @@ $script:TargetPathFull = ""
 $script:UserPrefixRatioChecked = $true
 $script:PrefixDecimalComma = $false   # 1.60_ (dot) by default; 1,60_ is still recognized
 $script:StartAfterScan = $false
-# Folder levels: what the photos are sorted by ("ratio", "date", "orientation", "type"; levels 2-4 can be "none")
+# Folder levels: what the photos are sorted by ("ratio", "date", "orientation", "type", "kind" = photo or video; levels 2-4 can be "none")
 $script:SortBy = "ratio"
 $script:SortThenBy = "none"
 $script:SortThenBy3 = "none"
@@ -195,12 +197,11 @@ function Clear-DialogTextSelection($FormControl, $FocusTarget) {
 # ==============================================================================
 # Colors: cf1 normal text, cf2 headings, cf3 secondary text, cf4 warning, cf5 strong value
 function Get-RtfHeader {
-    $hdr  = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(147, 197, 253) } else { [System.Drawing.Color]::FromArgb(0, 85, 170) }
-    $warn = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(251, 146, 60) } else { [System.Drawing.Color]::FromArgb(194, 65, 12) }
-    $strong = if ($script:Theme.IsDark) { [System.Drawing.Color]::FromArgb(250, 250, 250) } else { [System.Drawing.Color]::FromArgb(9, 9, 11) }
+    $hdr = $script:Theme.Link; $warn = $script:Theme.WarnBarText; $strong = $script:Theme.TextPrimary
+    $script:RtfFonts = @("Segoe UI", "Segoe UI Semibold")   # a RichTextBox cannot smooth the bundled fonts
     $tbl = ""
     foreach ($c in @($script:Theme.TextPrimary, $hdr, $script:Theme.TextSecondary, $warn, $strong)) { $tbl += "\red$($c.R)\green$($c.G)\blue$($c.B);" }
-    return "{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Segoe UI;}{\f1\fnil Segoe UI Semibold;}}{\colortbl ;$tbl}\viewkind4\uc1"
+    return "{\rtf1\ansi\deff0{\fonttbl{\f0\fnil $($script:RtfFonts[0]);}{\f1\fnil $($script:RtfFonts[1]);}}{\colortbl ;$tbl}\viewkind4\uc1"
 }
 
 # Escapes text for RTF; every character outside ASCII becomes \uN? (diacritics, arrows, bullets)
@@ -219,17 +220,6 @@ function ConvertTo-RtfText([string]$Text) {
     return $sb.ToString()
 }
 
-# Like ConvertTo-RtfText, but names in 'single quotes' (buttons, options) are bold.
-# An apostrophe inside a word (don't, it's) is not a quote.
-function ConvertTo-RtfTextQuotedBold([string]$Text) {
-    $parts = [regex]::Split($Text, "(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])")
-    $out = ""
-    for ($i = 0; $i -lt $parts.Count; $i++) {
-        if ($i % 2 -eq 1) { $out += "\b " + (ConvertTo-RtfText $parts[$i]) + "\b0 " } else { $out += (ConvertTo-RtfText $parts[$i]) }
-    }
-    return $out
-}
-
 function Save-AppState([bool]$Running) {
     try {
         $st = [ordered]@{ Pid = $PID; IsRunning = $Running } | ConvertTo-Json
@@ -237,7 +227,7 @@ function Save-AppState([bool]$Running) {
     } catch {}
 }
 
-# Window icon from app\PhotoRatioSorter.ico (made by tools\make-icon.ps1). Without the file the windows show no icon.
+# Window icon from app\SortMyShots.ico (made by tools\make-icon.ps1). Without the file the windows show no icon.
 function Initialize-AppIcon {
     $script:WindowIcon = $null
     if (Test-Path -LiteralPath $IconPath) {
@@ -294,7 +284,8 @@ function New-DirectoryTracked([string]$Path, $CreatedList) {
 
 # True for files inside the hidden backup folder of overwritten files (never sorted again)
 function Test-InBackupDir([string]$DirPath) {
-    return ($DirPath.IndexOf("\$BackupDirPrefix", [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    foreach ($p in $BackupDirPrefixes) { if ($DirPath.IndexOf("\$p", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+    return $false
 }
 
 # Sends a file to the Recycle Bin. Returns $false if it was not possible (the file stays where it is).
@@ -316,7 +307,8 @@ function Remove-EmptyBackupDirs([string]$FilePath) {
         try {
             if ([System.IO.Directory]::Exists($d) -and [System.IO.Directory]::GetFileSystemEntries($d).Count -eq 0) { [System.IO.Directory]::Delete($d) } else { break }
         } catch { break }
-        if ([System.IO.Path]::GetFileName($d).StartsWith($BackupDirPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { break }
+        $leaf = [System.IO.Path]::GetFileName($d)
+        if (@($BackupDirPrefixes | Where-Object { $leaf.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { break }
         $d = [System.IO.Path]::GetDirectoryName($d)
     }
 }
@@ -379,8 +371,10 @@ function Get-SidecarFiles([System.IO.FileInfo]$Photo) {
     if ([System.IO.File]::Exists($full)) { [PSCustomObject]@{ Path=$full; Ext=".xmp"; FullName=$true } }
     $base = Join-Path $Photo.DirectoryName ([System.IO.Path]::GetFileNameWithoutExtension($Photo.Name))
     if (-not [System.IO.File]::Exists($base + ".xmp")) { return }
-    if ($RawExtensions -notcontains $Photo.Extension.ToLowerInvariant()) {
-        foreach ($re in $RawExtensions) { if ([System.IO.File]::Exists($base + $re)) { return } }
+    $ext = $Photo.Extension.ToLowerInvariant()
+    if ($RawExtensions -notcontains $ext) {
+        # A video leaves it to any photo of the same name (iPhone Live Photo: IMG_1.HEIC + IMG_1.MOV)
+        foreach ($re in $(if ($VideoExtensions -contains $ext) { $PhotoExtensions } else { $RawExtensions })) { if ([System.IO.File]::Exists($base + $re)) { return } }
     }
     [PSCustomObject]@{ Path=($base + ".xmp"); Ext=".xmp"; FullName=$false }
 }
@@ -430,13 +424,61 @@ function Format-Op([string]$Op) {
 
 # Plural forms: some languages use different words for 1, 2-4 and 5+ (keys Photos1 / Photos2to4 / Photos5)
 # -Object: count used after a verb, where some languages need another form for 1 (key Photos1Obj)
-function Format-PhotoCount([int]$N, [switch]$Object) {
+# With videos among the chosen types it says "files" (keys Files1...), otherwise "photos".
+$script:HasVideo = $false
+function Format-PhotoCount([int]$N, [switch]$Object, [bool]$AsFiles = $script:HasVideo) {
     $key = if ($N -eq 1) { if ($Object) { "Photos1Obj" } else { "Photos1" } } elseif ($N -ge 2 -and $N -le 4) { "Photos2to4" } else { "Photos5" }
-    return (Get-LocText $key $N)
+    if ($AsFiles) { $key = $key.Replace("Photos", "Files") }
+    return (Get-LocText $key (Format-Count $N))
+}
+# 17511 -> "17 511" (hard spaces, the same in every language)
+function Format-Count([int]$N) { if ($N -lt 1000) { return [string]$N }; return $N.ToString("#,0", $InvCulture).Replace(",", [string][char]0x00A0) }
+
+# Headline that speaks about photos, or about files when videos are among them (key + "Files")
+function Get-MediaText([string]$Key, $Arg = "") { return (Get-LocText $(if ($script:HasVideo) { $Key + "Files" } else { $Key }) $Arg) }
+
+function Format-FileSize([double]$Bytes) {
+    if ($Bytes -ge 1GB) { return ((Format-Decimal ($Bytes / 1GB) "0.0") + " GB") }
+    return ((Format-Decimal ([Math]::Ceiling($Bytes / 1MB)) "0") + " MB")
 }
 
-# "12 folders" in the form that follows "Photos go into"
-function Format-FolderCount([int]$N) { return (Get-LocText $(if ($N -eq 1) { "Folders1" } else { "FoldersN" }) $N) }
+# Copies or moves one file. Big ones (videos) go in the background, so the window does not freeze meanwhile.
+function Invoke-FileTransfer([string]$From, [string]$To, [bool]$Move) {
+    if (([System.IO.FileInfo]::new($From)).Length -lt 30MB) {
+        if ($Move) { Move-Item -LiteralPath $From -Destination $To -ErrorAction Stop } else { Copy-Item -LiteralPath $From -Destination $To -ErrorAction Stop }
+        return
+    }
+    $ps = [powershell]::Create()
+    try {
+        [void]$ps.AddScript({ param($f, $t, $mv) if ($mv) { [System.IO.File]::Move($f, $t) } else { [System.IO.File]::Copy($f, $t) } }).AddArgument($From).AddArgument($To).AddArgument($Move)
+        $job = $ps.BeginInvoke()
+        while (-not $job.AsyncWaitHandle.WaitOne(20)) { [System.Windows.Forms.Application]::DoEvents() }
+        [void]$ps.EndInvoke($job)
+        if ($ps.Streams.Error.Count -gt 0) { throw $ps.Streams.Error[0].Exception }
+    } finally { $ps.Dispose() }
+}
+
+# Presets: named ways of sorting (levels, date folders, ratio in the name). The built-in ones have an Id with a text
+# in the language files; Name is filled in when the user renames them.
+$script:Presets = New-Object System.Collections.Generic.List[object]
+$script:PresetId = "ratio"   # the last chosen one
+function New-Preset([string]$Id, [string]$Name, [string[]]$Levels, [string]$DateFormat, [bool]$Prefix) {
+    return [PSCustomObject]@{ Id=$Id; Name=$Name; Levels=@($Levels); DateFormat=$DateFormat; Prefix=$Prefix }
+}
+function Get-DefaultPresets {
+    New-Preset "videos" "" @("kind") "" $false
+    New-Preset "years" "" @("date") "y" $false
+    New-Preset "months" "" @("date") "ym" $false
+    New-Preset "orientation" "" @("orientation") "" $false
+    New-Preset "ratio" "" @("ratio") "" $true
+}
+function Get-PresetName($Preset) { if ($Preset.Name) { return $Preset.Name }; return (Get-LocText "Preset_$($Preset.Id)") }
+# Two settings are the same when this text is the same (the date format matters only with a date level)
+function Get-PresetKey([string[]]$Levels, [string]$DateFormat, [bool]$Prefix) { return ("{0}|{1}|{2}" -f ($Levels -join ","), $(if ($Levels -contains "date") { $DateFormat } else { "" }), $Prefix) }
+foreach ($p in (Get-DefaultPresets)) { $script:Presets.Add($p) }
+
+# "12 folders"; with "TitleFolders" as the key the headline of the result
+function Format-FolderCount([int]$N, [string]$Key = "Folders") { return (Get-LocText ($Key + $(if ($N -eq 1) { "1" } elseif ($N -ge 2 -and $N -le 4) { "2to4" } else { "5" })) (Format-Count $N)) }
 
 # Remaining time while sorting: "about 1 min 05 s" (empty until there is enough data for an estimate)
 function Format-Eta($Stopwatch, [int]$Done, [int]$Total) {
@@ -497,10 +539,12 @@ function Format-DateFolder([string]$Date, [string]$Format = $script:DateFormat) 
 }
 
 # Folder of one photo relative to the target, e.g. "2026\2026-12\Panorama"
-function Get-LevelPath([string]$RuleFolder, [string]$Orientation, [string]$Date, [string]$Ext = "") {
+function Get-LevelPath([string]$RuleFolder, [string]$Orientation, [string]$Date, [string]$Ext = "", $Levels = $null) {
     $parts = @()
-    foreach ($lv in (Get-ActiveSortLevels)) {
+    if ($null -eq $Levels) { $Levels = Get-ActiveSortLevels }
+    foreach ($lv in $Levels) {
         switch ($lv) {
+            "kind"        { $parts += (Get-LocText $(if ($VideoExtensions -contains $Ext.ToLowerInvariant()) { "FolderVideos" } else { "FolderPhotos" })) }
             "ratio"       { $parts += $RuleFolder.Trim() }
             "date"        { $parts += (Format-DateFolder $Date) }
             "orientation" { if ($Orientation) { $parts += (Get-LocText "Folder$Orientation") } }
@@ -564,9 +608,85 @@ function Sort-RulesList($List) {
     foreach ($s in $sorted) { [void]$List.Add($s) }
 }
 
+# Size (as displayed) and date of a video (MP4, MOV, M4V, 3GP, AVI), read straight from its header: no codec is needed.
+# The date in the file name wins, because an edited or re-saved video carries the date of the export. Then comes the
+# local time written by iPhones and editors, then the creation time: UTC in MP4 files, local time in the MOV files of
+# cameras (Canon, Nikon) and in AVI. Throws when there is no picture. Self-contained: also used by the background scan.
+function Read-VideoInfo([string]$FilePath) {
+    $latin = [System.Text.Encoding]::GetEncoding(28591); $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $fs = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        $w = 0.0; $h = 0.0; $iso = ""; $made = [DateTime]::MinValue
+        $read = { param([long]$Pos, [int]$Count)
+            $b = New-Object byte[] $Count; $fs.Position = $Pos; $n = 0
+            while ($n -lt $Count) { $k = $fs.Read($b, $n, $Count - $n); if ($k -le 0) { break }; $n += $k }
+            return , $b
+        }
+        $u32 = { param($B, [int]$O) return ($B[$O] * 16777216.0 + $B[$O + 1] * 65536.0 + $B[$O + 2] * 256.0 + $B[$O + 3]) }
+        $head = & $read 0 12
+        if ($latin.GetString($head, 0, 4) -eq "RIFF") {
+            $b = & $read 0 ([int][Math]::Min(65536, $fs.Length)); $t = $latin.GetString($b)
+            $a = $t.IndexOf("avih")
+            if ($a -gt 0 -and $b.Length -ge $a + 48) { $w = [double][BitConverter]::ToUInt32($b, $a + 40); $h = [double][BitConverter]::ToUInt32($b, $a + 44) }
+            $m = [regex]::Match($t, 'IDIT.{4}\w{3} (\w{3}) +(\d+) \d\d:\d\d:\d\d (\d{4})', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+            if ($m.Success) { [void][DateTime]::TryParseExact(("{0} {1} {2}" -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value), "MMM d yyyy", $inv, [System.Globalization.DateTimeStyles]::None, [ref]$made) }
+            else {
+                $m = [regex]::Match($t, '(\d{4})[:/-](\d\d)[:/-](\d\d) \d\d:\d\d')
+                if ($m.Success) { $iso = $m.Groups[1].Value + "-" + $m.Groups[2].Value + "-" + $m.Groups[3].Value }
+            }
+        } else {
+            # Boxes inside a range of the file: Type, Pos and End of the content
+            $boxes = { param([long]$Pos, [long]$End)
+                while ($Pos + 8 -le $End) {
+                    $b = & $read $Pos 16; $size = & $u32 $b 0; $hd = 8
+                    if ($size -eq 1) { $size = (& $u32 $b 8) * 4294967296.0 + (& $u32 $b 12); $hd = 16 } elseif ($size -eq 0) { $size = $End - $Pos }
+                    if ($size -lt $hd) { return }
+                    [PSCustomObject]@{ Type=$latin.GetString($b, 4, 4); Pos=($Pos + $hd); End=[long][Math]::Min($End, $Pos + $size) }
+                    $Pos += [long]$size
+                }
+            }
+            $utc = ($latin.GetString($head, 4, 4) -eq "ftyp" -and $latin.GetString($head, 8, 4) -ne "qt  ")
+            $moov = & $boxes 0 $fs.Length | Where-Object { $_.Type -eq "moov" } | Select-Object -First 1
+            if ($null -eq $moov) { throw "No video header (moov) found" }
+            foreach ($x in @(& $boxes $moov.Pos $moov.End)) {
+                if ($x.Type -eq "mvhd") {
+                    $b = & $read $x.Pos 12
+                    $sec = if ($b[0] -eq 1) { (& $u32 $b 4) * 4294967296.0 + (& $u32 $b 8) } else { & $u32 $b 4 }
+                    if ($sec -gt 0 -and $sec -lt 1e10) {
+                        $made = ([DateTime]::new(1904, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).AddSeconds($sec)
+                        if ($utc) { $made = $made.ToLocalTime() }
+                    }
+                } elseif ($x.Type -eq "trak") {
+                    $k = & $boxes $x.Pos $x.End | Where-Object { $_.Type -eq "tkhd" } | Select-Object -First 1
+                    if ($null -eq $k) { continue }
+                    $b = & $read $k.Pos 96; $o = if ($b[0] -eq 1) { 52 } else { 40 }
+                    $tw = (& $u32 $b ($o + 36)) / 65536; $th = (& $u32 $b ($o + 40)) / 65536
+                    if ($tw * $th -le $w * $h) { continue }
+                    # Turned by 90 or 270 degrees: the picture matrix has zeros on its diagonal
+                    if ((& $u32 $b $o) -eq 0 -and (& $u32 $b ($o + 4)) -ne 0) { $w = $th; $h = $tw } else { $w = $tw; $h = $th }
+                } elseif (($x.Type -eq "meta" -or $x.Type -eq "udta") -and -not $iso) {
+                    $t = $latin.GetString((& $read $x.Pos ([int][Math]::Min(262144, $x.End - $x.Pos))))
+                    $m = [regex]::Match($t, '(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d')
+                    if ($m.Success) { $iso = $m.Groups[1].Value }
+                }
+            }
+        }
+        if ($w -le 0 -or $h -le 0) { throw "The size of the video was not found" }
+        $date = Get-DateFromName ([System.IO.Path]::GetFileName($FilePath))
+        if (-not $date) {
+            # Zero or future dates (camera with a wrong clock) count as unknown
+            $d = [DateTime]::MinValue
+            if (-not ($iso -and [DateTime]::TryParseExact($iso, "yyyy-MM-dd", $inv, [System.Globalization.DateTimeStyles]::None, [ref]$d))) { $d = $made }
+            if ($d.Year -ge 1990 -and $d -le [DateTime]::Today.AddDays(1)) { $date = $d.ToString("yyyy-MM-dd", $inv) }
+        }
+        return [PSCustomObject]@{ W=[Math]::Round($w); H=[Math]::Round($h); Date=$date }
+    } finally { $fs.Dispose() }
+}
+
 # Size (as displayed: a photo rotated by its EXIF tag has width and height swapped) and date taken ("yyyy-MM-dd" or "").
 # Throws when the image cannot be opened (e.g. a missing codec). Self-contained: also used by the background scan.
 function Read-ImageInfo([string]$FilePath, [bool]$UseGdi) {
+    if ($FilePath -match '\.(mp4|mov|m4v|3gp|avi)$') { return (Read-VideoInfo $FilePath) }
     if ($FilePath -match '\.tiff?$') { $UseGdi = $false }   # GDI+ does not see the date taken in TIFF files
     $fs = $null; $img = $null; $rot = 1; $raw = ""
     try {

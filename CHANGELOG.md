@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.5.0 – new name: Sort My Shots
+
+- **Photo Ratio Sorter is now Sort My Shots**, because it has long sorted by more than the ratio. The installer replaces the old version and keeps your settings, presets and the Undo history; the right-click entry changes to *Open in Sort My Shots*. Portable version: copy `app\data` from the old folder.
+- **New look:** presets as tabs on top, own headline font, larger headline and counts, every ratio rule with an outline of its real shape. The app no longer uses the Windows accent color.
+- **Long lists of folders** are grouped by year (or by the first level) and can be expanded. When most folders would hold a single file, the app offers months instead of days, or years.
+- **Own icon and name on the taskbar** instead of those of PowerShell, also when the window is pinned.
+- **Shorter guide** in five tabs.
+- **Videos** (MP4, MOV, M4V, 3GP, AVI) are sorted together with photos: by aspect ratio, date, orientation and file type. No codec is needed. Turn them off with *Choose types* if you want photos only.
+- **Presets:** *Separate videos*, *By year*, *By month*, *By orientation* and *By aspect ratio* set the sorting in one click. Change them, rename them, reorder them, or save your own.
+- New level *Kind*: a `Photos` and a `Videos` folder.
+- **The task in one sentence** above the result, e.g. *Copy 30 photos from Holiday into the same folder, sorted by date taken*. Click an underlined word to change it.
+- The date of a video comes from its name first (`VID_20260712_…`), then from the video itself, with the UTC time of phones converted to your local time.
+- The window no longer freezes while a big file is copied, and the time left is estimated from the amount of data.
+- A warning before the start when the target drive does not have enough free space.
+
 ## 2.4.0
 
 - **Installer** (`PhotoRatioSorter-2.4.0-setup.exe`): no administrator rights, Start menu entry, optional right-click menu and desktop icon, updates over an older version and a proper uninstall in Windows Settings. The portable ZIP stays available.
